@@ -1,0 +1,18 @@
+{
+  "success": true,
+  "version": "0.8.1",
+  "release": "https://github.com/Ch47369/CHCustomTools/releases/tag/v0.8.1",
+  "downloadSha256Matches": true,
+  "sha256": "d09fd0e163f42faff153576bc84059ec49afb1301d48080f3512d08a59a8e5dc",
+  "report": {
+    "success": true,
+    "unity": "2022.3.10f1",
+    "beforeVersion": "0.8.0",
+    "beforeSource": "Local",
+    "targetTag": "v0.8.1",
+    "installedVersion": "0.8.1",
+    "installedSource": "LocalTarball",
+    "packageId": "com.aseshader.handwritten-converter@file:F:\\ASEShader\\.validation\\GitHubReleaseUpgrade081-2022-Project\\Packages\\CHCustomToolsCache~\\com.aseshader.handwritten-converter-0.8.1.tgz",
+    "failure": ""
+  }
+}
