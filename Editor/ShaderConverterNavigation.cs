@@ -12,15 +12,15 @@ namespace ASEShaderConverter.Editor
         [SerializeField] private string activePage = "conversion";
         [SerializeField] private int conversionTab, settingsTab, agentTab;
         [SerializeField] private Vector2 settingsScroll, agentScroll;
-        private readonly Rect[] navigationAreas = new Rect[4];
-        private static readonly string[] PageIds = { "shader", "vfx", "scene", "settings" };
+        private static readonly string[] PageIds = { "shader", "vfx", "scene", "drawCalls", "settings" };
+        private readonly Rect[] navigationAreas = new Rect[PageIds.Length];
         [SerializeField] private MeasurementPanel measurement = new MeasurementPanel();
         [SerializeField] private PathToolsPanel paths = new PathToolsPanel();
         [SerializeField] private string lastShaderPage = "conversion", lastVfxPage = "audio";
         [SerializeField] private RhythmCurvePanel audio = new RhythmCurvePanel();
         [SerializeField] private VfxResourceOrganizerPanel organizer = new VfxResourceOrganizerPanel();
         [SerializeField] private ParticleTrailPanel particleTrails = new ParticleTrailPanel();
-        private string ActiveCategory { get { return activePage == "settings" ? "settings" : activePage == "measurement" || activePage == "paths" || activePage == "materialChannels" || activePage == "drawCalls" ? "scene" : activePage == "audio" || activePage == "organizer" || activePage == "particleTrails" ? "vfx" : "shader"; } }
+        private string ActiveCategory { get { return activePage == "settings" || activePage == "drawCalls" ? activePage : activePage == "measurement" || activePage == "paths" || activePage == "materialChannels" ? "scene" : activePage == "audio" || activePage == "organizer" || activePage == "particleTrails" ? "vfx" : "shader"; } }
         private void EnableVfxPanels()
         {
             if (audio == null) audio = new RhythmCurvePanel();
@@ -156,15 +156,15 @@ namespace ASEShaderConverter.Editor
                 case "measurement": CHFeatureHeader.Draw("SCENE", "MEASUREMENT"); break;
                 case "paths": CHFeatureHeader.Draw("PATH", "CREATION & MOTION"); break;
                 case "materialChannels": CHFeatureHeader.Draw("MATERIAL", "CHANNELS"); break;
-                case "drawCalls": CHFeatureHeader.Draw("SCENE", "PERFORMANCE"); break;
+                case "drawCalls": CHFeatureHeader.Draw("PERFORMANCE", "ANALYSIS"); break;
                 case "settings": CHFeatureHeader.Draw("SETTINGS", settingsTab == 1 ? "PLUGIN UPDATES" : settingsTab == 2 ? "ABOUT" : "GENERAL"); break;
                 default: CHFeatureHeader.Draw("SHADER", "GRAPH CONVERSION"); break;
             }
         }
         private void DrawCategoryTabs()
         {
-            if (ActiveCategory == "settings") return;
-            var pages = ActiveCategory == "shader" ? new[] { "conversion", "agent" } : ActiveCategory=="scene" ? new[] { "measurement", "paths", "materialChannels", "drawCalls" } : new[] { "audio", "organizer", "particleTrails" };
+            if (ActiveCategory == "settings" || ActiveCategory == "drawCalls") return;
+            var pages = ActiveCategory == "shader" ? new[] { "conversion", "agent" } : ActiveCategory=="scene" ? new[] { "measurement", "paths", "materialChannels" } : new[] { "audio", "organizer", "particleTrails" };
             var titles = System.Array.ConvertAll(pages, PageTitle);
             int selected = System.Array.IndexOf(pages, activePage);
             int next = GUILayout.Toolbar(selected, titles);
@@ -240,7 +240,7 @@ namespace ASEShaderConverter.Editor
                 {
                     EditorGUILayout.LabelField(CHToolLanguage.Pick("作者", "Author"), "CH");
                     EditorGUILayout.LabelField(CHToolLanguage.Pick("工具集", "Tool collection"), "CH自定义工具集");
-                    EditorGUILayout.LabelField(CHToolLanguage.Pick("功能", "Features"), "Shader / VFX / "+PageTitle("scene"));
+                    EditorGUILayout.LabelField(CHToolLanguage.Pick("功能", "Features"), PageTitle("shader") + " / " + PageTitle("vfx") + " / " + PageTitle("scene") + " / " + PageTitle("drawCalls"));
                     EditorGUILayout.LabelField(ShaderPackageUpdater.SourceLabel, EditorStyles.wordWrappedLabel);
                     EditorGUILayout.Space();
                     EditorGUILayout.LabelField(CHToolLanguage.Pick("Git 安装地址", "Git install URL"), EditorStyles.boldLabel);

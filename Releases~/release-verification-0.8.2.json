@@ -1,0 +1,27 @@
+{
+  "version": "0.8.2",
+  "archives": [
+    {
+      "file": "com.aseshader.handwritten-converter-0.8.2.tgz",
+      "bytes": 11856836,
+      "sha256": "fa1c23bdfa0640e739e27508bab4b251f850b525f6c2f243a3b251010422190b",
+      "files": 1276,
+      "libraryShaderCount": 0,
+      "bundledLibraryRemoved": true,
+      "allSourceHashesMatch": true,
+      "asePackageSourcesExcluded": true,
+      "buildCachesAndPythonBytecodeExcluded": true
+    },
+    {
+      "file": "CHCustomTools-0.8.2.zip",
+      "bytes": 13641382,
+      "sha256": "b846155f7c9de43ff668b5e34e22bac451951d6831c67469c22065567b3c2d85",
+      "files": 1276,
+      "libraryShaderCount": 0,
+      "bundledLibraryRemoved": true,
+      "allSourceHashesMatch": true,
+      "asePackageSourcesExcluded": true,
+      "buildCachesAndPythonBytecodeExcluded": true
+    }
+  ]
+}

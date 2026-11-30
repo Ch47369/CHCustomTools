@@ -210,6 +210,7 @@ public static class UnityCustomToolsSmoke
                 .SelectMany(m => m.GetCustomAttributes(typeof(MenuItem), false).Cast<MenuItem>()).Where(m => m.menuItem.StartsWith("Tools/")).Select(m => m.menuItem).Distinct().ToArray();
             Check(menus.Length == 1 && menus[0] == "Tools/CH自定义工具集", "Bundled assembly contributes exactly one Tools menu entry");
             main = Resources.FindObjectsOfTypeAll<ASEShaderConverterWindow>().Single(); main.position = new Rect(180, 150, 1120, 760);
+            Set(main, "lastVfxPage", "audio");
             Set(main, "inputPath", "Assets/Retained.shader"); Set(main, "outputPath", "Assets/RetainedOutput.shader");
             next = EditorApplication.timeSinceStartup + 2; timeout = next + 90; EditorApplication.update += Tick;
         }
@@ -227,6 +228,7 @@ public static class UnityCustomToolsSmoke
                 case 0:
                     One("conversion"); Check(main.titleContent.text == "CH自定义工具集", "Chinese collection title is correct");
                     Check((string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"shader"}) == "着色器" && (string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"vfx"}) == "特效", "Chinese language localizes both Shader and VFX categories");
+                    Check((string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"drawCalls"}) == "性能分析", "Chinese localizes the independent performance category");
                     Check(((Rect)Get(main, "inputPathArea")).width > 500, "Shader content expands across the host window");
                     var area = (Rect)Get(main, "inputPathArea");
                     DragAndDrop.PrepareStartDrag(); DragAndDrop.paths = new[] { Application.dataPath }; DragAndDrop.objectReferences = new Object[0];
@@ -276,11 +278,12 @@ public static class UnityCustomToolsSmoke
                 case 8:
                     One("agent"); Check(File.Exists(Path.Combine(ShaderAgentInbox.Root, "connection.json")), "Agent connection stays available");
                     ASEShaderConverterWindow.OpenAudio(); break;
-                case 9: One("audio"); Check(Math.Abs((float)Get(Get(main, "audio"), "cursor") - .75f) < .001f, "Audio cursor/profile state survives category changes"); Click(3); break;
+                case 9: One("audio"); Check(Math.Abs((float)Get(Get(main, "audio"), "cursor") - .75f) < .001f, "Audio cursor/profile state survives category changes"); Click(4); break;
                 case 10: One("settings"); language.GetMethod("Set", S).Invoke(null, new object[] { false }); break;
                 case 11:
                     Check(main.titleContent.text == "CH Custom Tools", "One settings choice updates the host to English");
                     Check((string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"shader"}) == "Shader" && (string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"vfx"}) == "VFX", "English language restores Shader and VFX categories");
+                    Check((string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"drawCalls"}) == "Performance", "English localizes independent performance category");
                     var audioLang = typeof(RhythmAnalyzer).Assembly.GetType("CH.CustomTools.VFX.CHToolLanguage");
                     Check(!(bool)audioLang.GetProperty("IsChinese", S).GetValue(null), "Audio/VFX panels share the host language cache");
                     language.GetMethod("Reset", S).Invoke(null, null);
@@ -305,6 +308,26 @@ public static class UnityCustomToolsSmoke
                 case 20:
                     One("conversion");
                     Check(error == null, "All remaining feature pages and restored old layouts draw without GUIClip or reference errors");
+                    Click(3); break;
+                case 21:
+                    One("drawCalls");
+                    Check((string)main.GetType().GetProperty("ActiveCategory", I).GetValue(main) == "drawCalls", "Performance is highlighted as its own top-level category");
+                    var pageIds = (string[])typeof(ASEShaderConverterWindow).GetField("PageIds", S).GetValue(null);
+                    Check(pageIds.SequenceEqual(new[] { "shader", "vfx", "scene", "drawCalls", "settings" }), "Five top-level categories include performance before settings");
+                    language.GetMethod("Set", S).Invoke(null, new object[] { true });
+                    break;
+                case 22:
+                    One("drawCalls");
+                    Check((string)typeof(ASEShaderConverterWindow).GetMethod("PageTitle", S).Invoke(null,new object[]{"drawCalls"}) == "性能分析", "Changing language updates the active performance category");
+                    Click(2); break;
+                case 23:
+                    One("measurement");
+                    ASEShaderConverterWindow.OpenDrawCalls();
+                    break;
+                case 24:
+                    One("drawCalls");
+                    Check((string)main.GetType().GetProperty("ActiveCategory", I).GetValue(main) == "drawCalls", "Heatmap entry point selects independent performance category");
+                    Check(error == null, "Performance panel and navigation draw without GUI errors");
                     Finish(null);return;
             }
             main.Repaint(); next = EditorApplication.timeSinceStartup + .45;

@@ -1,3 +1,5 @@
+0.8.2 接续：性能分析移到统一工具集独立一级导航，保留 drawCalls 页面标识/快捷入口/性能面板三页，中文与 English 随统一设置。固定0.8.1包白名单，仅导航、对应测试与说明，原性能/Runtime/围栏保护，不带 Backend/SidebarLine。
+
 0.8.1 接续：材质诊断以原 Shader/Scene 光照和临时逐槽 MaterialPropertyBlock 预览，连续参数与 A/B/Undo 应用，保留贴图与 Normal 合成。场景性能页真实 ProfilerRecorder、Play 帧时间、CSV、资源排行及 DrawCall 估算与透明几何叠加，订阅还原与本地采样互斥。独立 CH.CustomTools.Performance 运行时程序集，Development Build Unity PlayerConnection 5Hz，Agent schema1 performanceSnapshot 只读（Play 仅此操作）。固定0.8.0包白名单，不带 Backend/SidebarLine，不改用户工程；失败保留。
 
 0.8.0 接续：Material Channels 的 Normal 默认输出 Scene 相机空间合成法线，使用模型法线、已解析的法线贴图和可选 Height，保留仅贴图及单通道受光。支持玉蟾 _MicroNormal 及 _MicroStrength，Height 沿用自动和手动贴图映射。UnityMaterialChannelsSmoke 覆盖缺图和合成输入，用户资产仅用于独立夹具。固定0.7.9包白名单，不带 Backend/SidebarLine，原三管线与 URP17 围栏字节保持。
