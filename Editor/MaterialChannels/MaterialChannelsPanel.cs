@@ -8,6 +8,7 @@ namespace ASEShaderConverter.Editor
     {
         static Vector2 scroll;
         static Material selectedMaterial;
+        static bool allParameters;
         static string T(string chinese, string english) => CHToolLanguage.Pick(chinese, english);
 
         internal static void Draw()
@@ -31,7 +32,7 @@ namespace ASEShaderConverter.Editor
                         if (MaterialChannelPreview.Effect) MaterialChannelPreview.ToggleEffect();
                         else MaterialChannelPreview.Select(MaterialChannelPreview.Channel);
                     }
-                    if (GUILayout.Button(T("单通道受光", "Isolated lighting")))
+                    if (GUILayout.Button(T("材质诊断", "Material diagnostics")))
                     {
                         if (!MaterialChannelPreview.Effect) MaterialChannelPreview.ToggleEffect();
                     }
@@ -58,6 +59,11 @@ namespace ASEShaderConverter.Editor
                 var names = materials.Select(m => m.name).ToArray();
                 int slot = Mathf.Max(0, System.Array.IndexOf(materials, selectedMaterial));
                 selectedMaterial = materials[EditorGUILayout.Popup(T("材质", "Material"), slot, names)];
+                if (MaterialChannelPreview.Effect)
+                {
+                    DrawDiagnostics(selectedMaterial, channel);
+                    return;
+                }
                 var input = MaterialChannelInputs.Resolve(selectedMaterial, channel);
                 var mapping = MaterialChannelPreview.GetMapping(selectedMaterial, channel);
                 EditorGUI.BeginChangeCheck();
@@ -91,9 +97,53 @@ namespace ASEShaderConverter.Editor
                         EditorGUILayout.LabelField(T("合成法线来源", "Combined normal inputs"),
                             input.texture != null || mapping.texture != null ? T("法线贴图 + 网格", "Normal map + mesh") : T("网格法线", "Mesh normals"));
                 }
-                if (MaterialChannelPreview.Effect)
-                    EditorGUILayout.HelpBox(T("使用固定预览光照。高度以表面凹凸显示，曲率以凸凹明暗显示。", "Uses fixed preview lighting. Height perturbs surface shading and curvature highlights convex and concave areas."), MessageType.None);
+
             }
+        }
+        static void DrawDiagnostics(Material material, MaterialChannel channel)
+        {
+            EditorGUILayout.LabelField(material.shader.name, EditorStyles.miniLabel);
+            EditorGUILayout.HelpBox(T("使用原 Shader 和场景光照。调整仅预览在选中模型上，应用后修改共享材质资产。M 退出并丢弃未应用的值。",
+                "Uses the original shader and scene lighting. Adjustments preview on selected models. Apply changes the shared material asset. M discards unapplied values."), MessageType.None);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                bool original = GUILayout.Toggle(MaterialDiagnostics.CompareOriginal, T("A 原始", "A Original"), "Button");
+                bool edited = GUILayout.Toggle(!MaterialDiagnostics.CompareOriginal, T("B 调整后", "B Adjusted"), "Button");
+                if (original && !MaterialDiagnostics.CompareOriginal) MaterialDiagnostics.Compare(true);
+                else if (edited && MaterialDiagnostics.CompareOriginal) MaterialDiagnostics.Compare(false);
+            }
+            allParameters = EditorGUILayout.ToggleLeft(T("显示所有可调整参数", "Show all adjustable parameters"), allParameters);
+            var parameters = MaterialDiagnostics.Parameters(material, channel, allParameters);
+            if (parameters.Length == 0)
+                EditorGUILayout.HelpBox(T("当前 Shader 未发现该通道的连续参数。可展开所有参数查看自定义属性。", "No continuous parameters detected for this channel. Show all parameters to inspect custom properties."), MessageType.Info);
+            foreach (var parameter in parameters)
+            {
+                var value = MaterialDiagnostics.Get(material, parameter);
+                var initial = MaterialDiagnostics.Value.Read(material, parameter);
+                EditorGUI.BeginChangeCheck();
+                var label = new GUIContent(string.IsNullOrEmpty(parameter.label) ? parameter.name : parameter.label, parameter.name);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (parameter.color) value.tint = EditorGUILayout.ColorField(label, value.tint, true, true, parameter.hdr);
+                    else if (parameter.range) value.number = EditorGUILayout.Slider(label, value.number, parameter.limits.x, parameter.limits.y);
+                    else value.number = EditorGUILayout.FloatField(label, value.number);
+                    using (new EditorGUI.DisabledScope(value.Matches(initial)))
+                        if (GUILayout.Button("↶", GUILayout.Width(26))) value = initial;
+                }
+                if (EditorGUI.EndChangeCheck() || !value.Matches(MaterialDiagnostics.Get(material, parameter)))
+                    MaterialDiagnostics.Change(material, parameter, value);
+            }
+            int count = MaterialDiagnostics.Count(material);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(count == 0))
+                    if (GUILayout.Button(T("重置调整", "Reset adjustments"))) MaterialDiagnostics.Reset(material);
+                using (new EditorGUI.DisabledScope(!MaterialDiagnostics.CanApply(material)))
+                    if (GUILayout.Button(T("应用到材质", "Apply to material") + (count > 0 ? " (" + count + ")" : "")))
+                        MaterialDiagnostics.Apply(material);
+            }
+            if (count > 0 && !MaterialDiagnostics.CanApply(material))
+                EditorGUILayout.HelpBox(T("当前材质只能预览。请选择可编辑的材质资产以应用。", "Preview only. Select an editable material asset to apply."), MessageType.Info);
         }
     }
 }

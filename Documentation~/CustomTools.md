@@ -6,7 +6,7 @@
 
 0.6.0 新增 **场景工具 → 路径工具**：编辑曲线、沿线放置模型、生成带UV的面片/标线/圆管/栏杆、预览和运行路径运动，详见 [路径工具](PathTools.md)。所有功能仍在统一窗口内。
 
-# CH自定义工具集 0.8.0
+# CH自定义工具集 0.8.1
 
 作者：CH。统一入口 **Tools → CH自定义工具集**。左侧为 Shader、VFX、场景工具、设置，右侧的功能标签直接切换当前面板，不再打开新的功能窗口。原 Shader 包升级后就是完整工具集；包 ID 保持 `com.aseshader.handwritten-converter`。
 
@@ -41,11 +41,21 @@
 
 ## 材质通道检查
 
-在层级选择模型，再将焦点移到 Scene。C 循环 Base Color、Normal、Roughness、Metallic、AO、Curvature、Height 和 Opacity。Shift+C 在贴图通道与单通道受光之间切换，M 恢复原材质。三个按键可在 **设置 → 常规 → 材质通道快捷键** 修改。
+在层级选择模型，再将焦点移到 Scene。C 循环 Base Color、Normal、Roughness、Metallic、AO、Curvature、Height 和 Opacity。Shift+C 在贴图通道与实际材质诊断之间切换，M 恢复原材质。三个按键可在 **设置 → 常规 → 材质通道快捷键** 修改。
 
 **场景工具 → 材质通道检查** 可直接选通道，为自定义材质指定贴图、采样分量及 UV 集。自动识别常见 Built-in、URP、HDRP 材质属性，包括 Smoothness 反算及 HDRP Mask Map。受光模式使用固定预览光照。Height 表现为表面凹凸，Curvature 显示凸凹信息。选择不同模型时沿用当前通道，贴图覆盖在本次编辑会话中有效。
 
 Normal 默认使用「法线 + 高度 + 网格」，以 Scene 相机方向显示合成法线。没有 Height 时叠加法线贴图和网格，两种贴图都缺失时显示网格法线。法线显示可切换到「仅法线贴图」，检查切线空间纹理。玉蟾材质的 `_MicroNormal` 和 `_MicroStrength` 可自动读取。Height 通道手动指定的贴图、分量及 UV 也用于合成。
+
+## 性能分析与材质诊断
+
+**场景工具 → 材质通道检查** 保留 C 循环贴图。Shift+C 打开实际材质诊断，按当前通道推荐 Shader 参数，也可展开全部连续参数。A/B 对比原始及调整后效果，应用到共享材质支持 Undo。M 恢复正常渲染并丢弃未应用调整。
+
+**场景工具 → 性能分析** 默认记录本地数据，可查看当前值、均值、峰值、采样 P95、30/60/120 FPS 时间预算线和 CSV。Play 时采样实际 FPS、帧用时及 ProfilerRecorder 指标；Edit 时 CPU/GPU/内存为编辑器进程，渲染指标使用最近 Game 视图统计，缺失值以横线标记。启用调试显示时暂停本地记录。场景资源页统计 Renderer、实例三角面、引用资源去重数与大小，支持排行和定位。
+
+Shift+D 开启场景热度，M 恢复。透明叠加以实际几何覆盖按颜色 Pass 加权，颜色从绿向白叠加，不透明表面遮挡后方几何。逐物体 DrawCall 模式估算各 Renderer 材质槽及有效颜色 Pass；可调白色阈值。真实批处理、LOD、阴影、地形、全屏 Pass、Alpha 裁剪与 GPU 耗时请结合 Unity Profiler / Frame Debugger。
+
+在目标平台创建 Development Build 并勾选 Autoconnect Profiler，通过实时性能页 Unity PlayerConnection 下拉选择 USB 或同网段 Player。收到采样后从数据源选择设备；每秒约5组数据。断开设备会保留最近数据。无需额外运行时场景组件。Agent 默认使用现有本地文件协议 operation=performanceSnapshot 读取本地或远程采样。
 
 ## 场景测量
 
@@ -61,7 +71,7 @@ Normal 默认使用「法线 + 高度 + 网格」，以 Scene 相机方向显示
 
 ## 安装、更新与语言
 
-首次安装可下载 [Unity Tarball 0.8.0](https://github.com/Ch47369/CHCustomTools/releases/download/v0.8.0/com.aseshader.handwritten-converter-0.8.0.tgz)，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。
+首次安装可下载 [Unity Tarball 0.8.1](https://github.com/Ch47369/CHCustomTools/releases/download/v0.8.1/com.aseshader.handwritten-converter-0.8.1.tgz)，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。
 
 在 Package Manager → Add package from git URL 输入：
 
@@ -69,7 +79,7 @@ Normal 默认使用「法线 + 高度 + 网格」，以 Scene 相机方向显示
 https://github.com/Ch47369/CHCustomTools.git
 ```
 
-固定本次版本可使用 `https://github.com/Ch47369/CHCustomTools.git#v0.8.0`。仓库现为公开，安装和更新无需 GitHub 登录。首次用 Git URL 安装需要 Unity 能找到 Git；遇到连接重置或传输中断时，可以使用上方的 Tarball。
+固定本次版本可使用 `https://github.com/Ch47369/CHCustomTools.git#v0.8.1`。仓库现为公开，安装和更新无需 GitHub 登录。首次用 Git URL 安装需要 Unity 能找到 Git；遇到连接重置或传输中断时，可以使用上方的 Tarball。
 
 更新在设置 → 插件更新中进行；HTTPS 安装从 GitHub Release 查询正式版本，只有严格高于当前版本才提供版本更新操作。下载通过 GitHub API 进行，验证发布资源的大小和 SHA-256，再交给 Unity 安装。安装包保存在当前项目 `Packages/CHCustomToolsCache~`，项目的包引用随之改为该文件；后续仍从 GitHub 检查和下载更新，不读取开发者本地仓库。请把此缓存目录连同 manifest 一起保留，便于项目在其他机器恢复。SSH 安装保留原 Git 传输方式。0.7.7 在 UPM 相对路径安装失败后尝试绝对文件路径，并显示包解析错误类型。
 

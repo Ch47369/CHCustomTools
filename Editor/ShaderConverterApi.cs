@@ -15,6 +15,7 @@ namespace ASEShaderConverter.Editor
         public ShaderConversionOptions options = new ShaderConversionOptions();
         public ShaderGraphPlan plan;
         public ShaderGraphNativePlan shaderGraphPlan;
+        public int performancePlayerId = -1;
     }
     [Serializable] public sealed class ShaderAgentResponse
     {
@@ -31,6 +32,7 @@ namespace ASEShaderConverter.Editor
         public ShaderGraphEnvironmentInfo shaderGraphEnvironment;
         public List<ShaderGraphNodeInfo> shaderGraphDescription;
         public ShaderGraphNativeAnalysis shaderGraphAnalysis;
+        public PerformanceAgentSnapshot performance;
     }
 
     /// <summary>Call on the Unity Editor main thread, after scripts and ASE templates have loaded.</summary>
@@ -61,6 +63,12 @@ namespace ASEShaderConverter.Editor
             {
                 if (request == null || request.schemaVersion != 1) throw new ArgumentException("Unsupported or missing request schema.");
                 if (EditorApplication.isCompiling || EditorApplication.isUpdating) throw new InvalidOperationException("Wait for Unity script compilation and asset import to finish.");
+                if (request.operation == "performanceSnapshot")
+                {
+                    response.performance = PerformanceAgent.Read(request.performancePlayerId);
+                    response.success = true;
+                    return response;
+                }
                 if (request.options != null && request.options.targetGraph == "ShaderGraph") return ExecuteShaderGraph(request);
                 if (request.options != null && request.options.targetGraph != "ASE") throw new ArgumentException("Unknown targetGraph: " + request.options.targetGraph);
                 switch (request.operation)

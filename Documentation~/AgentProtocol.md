@@ -153,3 +153,8 @@ PanZoom 的 `_MainTex` 是原生 Texture Object 属性，新增受限 `attribute
 所有调用必须在 Unity Editor 主线程，等待脚本编译和资源导入完成。文件接入每次只处理一个请求；每个请求使用新的文件名，读取响应后由调用方决定保留或归档。分析核心 `ShaderConversionEngine.Analyze` 可在无 Unity 的 .NET 进程中运行，建图/序列化必须在 Unity/ASE 中完成。
 
 UPM 安装时，`connection.json` 还提供 `instructionsPath` 和支持的 `operations`，让新 Agent 直接找到本协议。HDRP 手写片元代码进入 Agent 审查流程，必须明确处理原 Shader 与 HDRP 模板之间的曝光、雾、Alpha、混合和 Pass 差异；不能直接套用 Built-in 的选项。`generatePlan` 可使用已安装的 HDRP 模板创建原生图。
+
+
+## 性能联调（0.8.1）
+
+现有 schemaVersion=1 请求可使用 operation=performanceSnapshot，performancePlayerId 默认 -1 表示当前性能数据源，也可指定设备 ID。首次本地读取会启动采样，返回最近最多120组，字段 metrics、units 与 samples.values 顺序对应；-1 表示没有可用数值。connectedPlayerIds 列出正在接收的设备。Play 模式仅处理此只读性能操作，建图请求继续等待退出 Play。Development Build 自动接入 Unity PlayerConnection，普通发布构建无自动遥测对象。

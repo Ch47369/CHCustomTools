@@ -3,7 +3,8 @@
   "rootNamespace": "ASEShaderConverter.Editor",
   "references": [
     "ASEShaderConverter.Runtime",
-    "CH.CustomTools.Paths"
+    "CH.CustomTools.Paths",
+    "CH.CustomTools.Performance"
   ],
   "includePlatforms": [
     "Editor"

@@ -1,3 +1,5 @@
+0.8.1 接续：材质诊断以原 Shader/Scene 光照和临时逐槽 MaterialPropertyBlock 预览，连续参数与 A/B/Undo 应用，保留贴图与 Normal 合成。场景性能页真实 ProfilerRecorder、Play 帧时间、CSV、资源排行及 DrawCall 估算与透明几何叠加，订阅还原与本地采样互斥。独立 CH.CustomTools.Performance 运行时程序集，Development Build Unity PlayerConnection 5Hz，Agent schema1 performanceSnapshot 只读（Play 仅此操作）。固定0.8.0包白名单，不带 Backend/SidebarLine，不改用户工程；失败保留。
+
 0.8.0 接续：Material Channels 的 Normal 默认输出 Scene 相机空间合成法线，使用模型法线、已解析的法线贴图和可选 Height，保留仅贴图及单通道受光。支持玉蟾 _MicroNormal 及 _MicroStrength，Height 沿用自动和手动贴图映射。UnityMaterialChannelsSmoke 覆盖缺图和合成输入，用户资产仅用于独立夹具。固定0.7.9包白名单，不带 Backend/SidebarLine，原三管线与 URP17 围栏字节保持。
 
 0.7.9 接续：新增场景工具材质通道检查，C 循环通道、Shift+C 切换贴图及单通道受光、M 恢复，均可在常规设置重新绑定。Scene 临时预览静态和蒙皮网格，解析常见材质通道及 RGBA 自定义映射，无持久化材质替换。URP 17 围栏使用 V2 兼容前向 Pass，原三套 ASE 源保留。生成物的管线材质修复显式操作，保留 V2 贴图参数和网格，支持 Undo。固定 0.7.8 包白名单，原项目只读，不带 Backend/SidebarLine。UnityMaterialChannelsSmoke 验证真实 Scene 按键和相机像素，UnityPathFenceSmoke 验证 URP17 实际渲染和原生成材质修复。

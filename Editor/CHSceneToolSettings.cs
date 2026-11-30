@@ -15,11 +15,11 @@ namespace ASEShaderConverter.Editor
         static bool loaded;
         static KeyCode measureKey = KeyCode.D, pathKey = KeyCode.S;
         static EventModifiers measureMods = EventModifiers.Alt, pathMods = EventModifiers.Alt;
-        static readonly string[] MaterialActions = { "materialCycle", "materialEffect", "materialOriginal" };
-        static readonly KeyCode[] MaterialDefaults = { KeyCode.C, KeyCode.C, KeyCode.M };
-        static readonly EventModifiers[] MaterialDefaultModifiers = { 0, EventModifiers.Shift, 0 };
-        static readonly KeyCode[] materialKeys = new KeyCode[3];
-        static readonly EventModifiers[] materialMods = new EventModifiers[3];
+        static readonly string[] MaterialActions = { "materialCycle", "materialEffect", "materialOriginal", "drawCallHeatmap" };
+        static readonly KeyCode[] MaterialDefaults = { KeyCode.C, KeyCode.C, KeyCode.M, KeyCode.D };
+        static readonly EventModifiers[] MaterialDefaultModifiers = { 0, EventModifiers.Shift, 0, EventModifiers.Shift };
+        static readonly KeyCode[] materialKeys = new KeyCode[4];
+        static readonly EventModifiers[] materialMods = new EventModifiers[4];
         static string message;
         static CHSceneToolSettings()
         {
@@ -54,8 +54,23 @@ namespace ASEShaderConverter.Editor
             {
                 if (GUIUtility.hotControl != 0) return;
                 bool handled = materialAction == 0 ? MaterialChannelPreview.Cycle() :
-                    materialAction == 1 ? MaterialChannelPreview.ToggleEffect() : MaterialChannelPreview.RestoreOriginal();
-                if (handled) { held = e.keyCode; e.Use(); }
+                    materialAction == 1 ? MaterialChannelPreview.ToggleEffect() :
+                    materialAction == 2 ? (MaterialChannelPreview.RestoreOriginal() | DrawCallHeatmap.Stop()) : DrawCallHeatmap.Toggle();
+                if (handled)
+                {
+                    held = e.keyCode;
+                    if (materialAction == 1 && MaterialChannelPreview.Effect)
+                    {
+                        ASEShaderConverterWindow.OpenMaterialChannels();
+                        view.Focus();
+                    }
+                    else if (materialAction == 3 && DrawCallHeatmap.Active)
+                    {
+                        ASEShaderConverterWindow.OpenDrawCalls();
+                        view.Focus();
+                    }
+                    e.Use();
+                }
                 return;
             }
             held = e.keyCode;
@@ -98,8 +113,9 @@ namespace ASEShaderConverter.Editor
             EditorGUILayout.Space();
             EditorGUILayout.LabelField(CHToolLanguage.Pick("材质通道快捷键", "Material channel shortcuts"), EditorStyles.boldLabel);
             DrawMaterialBinding(0, CHToolLanguage.Pick("切换通道", "Cycle channels"));
-            DrawMaterialBinding(1, CHToolLanguage.Pick("切换贴图 / 受光", "Toggle texture / lighting"));
+            DrawMaterialBinding(1, CHToolLanguage.Pick("切换贴图 / 材质诊断", "Toggle texture / diagnostics"));
             DrawMaterialBinding(2, CHToolLanguage.Pick("恢复正常材质", "Restore materials"));
+            DrawMaterialBinding(3, CHToolLanguage.Pick("DrawCall 可视化", "DrawCall heatmap"));
             if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Warning);
             EditorGUILayout.HelpBox(CHToolLanguage.Pick("快捷键在 Scene 视图获得焦点且未输入文字时生效，设置保存在本机。", "Shortcuts work in a focused Scene view outside text input. Bindings are saved on this computer."), MessageType.None);
             if (GUILayout.Button(CHToolLanguage.Pick("恢复默认快捷键", "Reset shortcuts"))) Reset();
@@ -152,7 +168,7 @@ namespace ASEShaderConverter.Editor
 
         internal static string MaterialShortcutSummary => BindingLabel(0) + " " +
             CHToolLanguage.Pick("切换通道", "cycle channels") + "  ·  " + BindingLabel(1) + " " +
-            CHToolLanguage.Pick("贴图 / 受光", "texture / lighting") + "  ·  " + MaterialOriginalLabel;
+            CHToolLanguage.Pick("贴图 / 诊断", "texture / diagnostics") + "  ·  " + MaterialOriginalLabel;
 
         static void DrawBinding(bool measurement, string label, KeyCode key, EventModifiers mods)
         {

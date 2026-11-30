@@ -16,7 +16,7 @@ namespace ASEShaderConverter.Editor
             public string protocol = "ase-converter-files-v1", unityVersion, projectPath, sessionId;
             public string requests, responses, updatedUtc;
             public string instructionsPath = "";
-            public string[] operations = { "probe", "describe", "rules", "analyze", "analyzeTargets", "generate", "generatePlan" };
+            public string[] operations = { "probe", "describe", "rules", "analyze", "analyzeTargets", "generate", "generatePlan", "performanceSnapshot" };
         }
 
         private static readonly string Session = Guid.NewGuid().ToString("N");
@@ -42,7 +42,7 @@ namespace ASEShaderConverter.Editor
 
         private static void Update()
         {
-            if (processing || Application.isBatchMode || EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.timeSinceStartup < nextPoll) return;
+            if (processing || Application.isBatchMode || EditorApplication.isCompiling || EditorApplication.isUpdating || (EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isPlaying) || EditorApplication.timeSinceStartup < nextPoll) return;
             nextPoll = EditorApplication.timeSinceStartup + 1;
             processing = true;
             string operation = "准备接入目录 " + Root;
@@ -72,12 +72,24 @@ namespace ASEShaderConverter.Editor
                 string[] requests = Directory.GetFiles(Path.Combine(Root, "requests"), "*.json");
                 Array.Sort(requests, StringComparer.Ordinal);
                 if (requests.Length == 0) return;
-                string request = requests[0], claimed = request + ".processing";
+                string request = requests[0];
+                if (EditorApplication.isPlaying)
+                {
+                    request = Array.Find(requests, IsPerformanceRequest);
+                    if (request == null) return;
+                }
+                string claimed = request + ".processing";
                 // Agents publish a complete request by atomically renaming .tmp to .json.
                 operation = "认领请求 " + request;
                 File.Move(request, claimed);
                 ShaderAgentResponse response;
-                try { response = ShaderConverterApi.Execute(JsonUtility.FromJson<ShaderAgentRequest>(File.ReadAllText(claimed))); }
+                try
+                {
+                    var parsed = JsonUtility.FromJson<ShaderAgentRequest>(File.ReadAllText(claimed));
+                    response = EditorApplication.isPlaying && parsed?.operation != "performanceSnapshot"
+                        ? new ShaderAgentResponse { error = "Only performanceSnapshot can execute during Play." }
+                        : ShaderConverterApi.Execute(parsed);
+                }
                 catch (Exception e) { response = new ShaderAgentResponse { error = e.Message }; }
                 pending = new PendingResponse { claimed = claimed, destination = Path.Combine(Root, "responses", Path.GetFileName(request)), json = JsonUtility.ToJson(response, true) };
                 operation = "提交响应/归档请求 " + pending.destination + " / " + claimed;
@@ -90,6 +102,12 @@ namespace ASEShaderConverter.Editor
                 Warn(operation, e);
             }
             finally { processing = false; }
+        }
+
+        private static bool IsPerformanceRequest(string file)
+        {
+            try { return JsonUtility.FromJson<ShaderAgentRequest>(File.ReadAllText(file))?.operation == "performanceSnapshot"; }
+            catch (Exception e) when (e is IOException || e is ArgumentException || e is UnauthorizedAccessException) { return false; }
         }
 
         private static void CompletePending()

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Linq;
+using System.Collections;
 using ASEShaderConverter.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -16,6 +18,9 @@ public static class UnityMaterialChannelsSmoke
     static readonly Type Settings = Host.GetType("ASEShaderConverter.Editor.CHSceneToolSettings");
     static readonly Type Channel = Host.GetType("ASEShaderConverter.Editor.MaterialChannel");
     static readonly Type Mapping = Preview.GetNestedType("Mapping", BindingFlags.NonPublic);
+    static readonly Type Diagnostics = Host.GetType("ASEShaderConverter.Editor.MaterialDiagnostics");
+    static readonly Type Heatmap = Host.GetType("ASEShaderConverter.Editor.DrawCallHeatmap");
+    static readonly Type Capture = Host.GetType("ASEShaderConverter.Editor.PerformanceCapture");
     static SceneView view;
     static GameObject model;
     static Material original;
@@ -74,7 +79,11 @@ public static class UnityMaterialChannelsSmoke
     static void Tick()
     {
         double elapsed = EditorApplication.timeSinceStartup - start;
-        if (elapsed < 2.0) return;
+        if (elapsed < 2.0)
+        {
+            if (step == 2) { view.Repaint(); EditorApplication.QueuePlayerLoopUpdate(); }
+            return;
+        }
         if (step == 0 && EditorWindow.focusedWindow != view && elapsed < 10.0)
         {
             view.Focus();
@@ -91,7 +100,7 @@ public static class UnityMaterialChannelsSmoke
                     Press(KeyCode.C);
                     Check(Preview.GetProperty("Channel", Static).GetValue(null).ToString() == "Normal", "Scene C cycles to Normal");
                     Press(KeyCode.C, EventModifiers.Shift);
-                    Check(State<bool>("Effect"), "Scene Shift+C switches to isolated lighting");
+                    Check(State<bool>("Effect"), "Scene Shift+C switches to actual-material diagnosis");
                     Press(KeyCode.M);
                     Check(!State<bool>("Active"), "Scene M restores original materials");
                     Check((bool)Call(Settings, "SetMaterialBinding", 0, KeyCode.K, EventModifiers.Control), "Cycle shortcut can be reassigned");
@@ -117,6 +126,14 @@ public static class UnityMaterialChannelsSmoke
                     break;
                 case 1:
                     VerifyRendering();
+                    ASEShaderConverterWindow.OpenDrawCalls();
+                    Host.GetType("ASEShaderConverter.Editor.PerformancePanel").GetField("tab", Static).SetValue(null, 0);
+                    Call(Capture, "Start");
+                    Call(Capture, "Reset");
+                    start = EditorApplication.timeSinceStartup;
+                    break;
+                case 2:
+                    VerifyPerformance();
                     Check(errors == null, "No Scene rendering or shader errors");
                     Finish(null);
                     break;
@@ -163,9 +180,9 @@ public static class UnityMaterialChannelsSmoke
                 var raw = Render(CameraType.SceneView, value + "-texture");
                 Call(Preview, "ToggleEffect");
                 Call(Preview, "Update");
-                var lit = Render(CameraType.SceneView, value + "-lighting");
+                var lit = Render(CameraType.SceneView, value + "-diagnostics");
                 Check(Error(raw, sceneBefore) > 5, value + " Scene camera displays channel instead of source material");
-                Check(Error(lit, raw) > 2, value + " isolated lighting differs from texture colors");
+                Check(Error(lit, sceneBefore) < 1, value + " diagnosis starts with actual original material");
                 Check(!source.forceRenderingOff && source.sharedMaterial == original, value + " source renderer restored after Scene rendering");
             }
             var normal = Enum.Parse(Channel, "Normal");
@@ -199,6 +216,8 @@ public static class UnityMaterialChannelsSmoke
             double sceneError = Error(restored, sceneBefore);
             Check(sceneError < 1, "Restored Scene camera renders original material, mean RGB byte error " + sceneError.ToString("F3"));
             Check(model.scene.isDirty == sceneDirty, "Preview does not alter scene dirty state");
+            VerifyDiagnostics(source, camera, Render);
+            VerifyDrawCalls(source, camera, Render);
         }
         finally
         {
@@ -208,6 +227,178 @@ public static class UnityMaterialChannelsSmoke
             Object.DestroyImmediate(tex);
             Object.DestroyImmediate(camera.gameObject);
         }
+    }
+
+    static void VerifyDiagnostics(Renderer source, Camera camera, Func<CameraType, string, Color32[]> render)
+    {
+        var material = new Material(original);
+        string asset = AssetDatabase.GenerateUniqueAssetPath("Assets/DiagnosticMaterial.mat");
+        AssetDatabase.CreateAsset(material, asset);
+        source.sharedMaterial = material;
+        var block = new MaterialPropertyBlock();
+        block.SetFloat("_Strength", .42f);
+        source.SetPropertyBlock(block);
+        var gameBefore = render(CameraType.Game, null);
+        var before = render(CameraType.SceneView, "diagnostics-A");
+        Call(Preview, "Select", Enum.Parse(Channel, "BaseColor"));
+        Call(Preview, "ToggleEffect");
+        Call(Preview, "Update");
+        var parameters = (Array)Call(Diagnostics, "Parameters", material, Enum.Parse(Channel, "BaseColor"), false);
+        var parameter = parameters.Cast<object>().First(p => (string)p.GetType().GetField("name").GetValue(p) == "_Tint");
+        var value = Call(Diagnostics, "Get", material, parameter);
+        value.GetType().GetField("tint").SetValue(value, Color.green);
+        Call(Diagnostics, "Change", material, parameter, value);
+        var adjusted = render(CameraType.SceneView, "diagnostics-B");
+        Check(Error(before, adjusted) > 5, "Actual shader parameter changes Scene appearance");
+        Check(material.GetColor("_Tint") == Color.red, "Draft keeps source material unchanged");
+        var readBack = new MaterialPropertyBlock();
+        source.GetPropertyBlock(readBack);
+        Check(Mathf.Abs(readBack.GetFloat("_Strength") - .42f) < .0001f, "Global property block survives diagnostic override");
+        source.GetPropertyBlock(readBack, 0);
+        Check(readBack.isEmpty, "Temporary per-slot property block is restored");
+        Check(Error(render(CameraType.Game, null), gameBefore) < 1, "Diagnostic override is Scene-only");
+        Call(Diagnostics, "Compare", true);
+        Check(Error(render(CameraType.SceneView, null), before) < 1, "A shows original actual material");
+        Call(Diagnostics, "Compare", false);
+        Check(Error(render(CameraType.SceneView, null), adjusted) < 1, "B shows adjusted actual material");
+        Call(Diagnostics, "Apply", material);
+        Check(material.GetColor("_Tint") == Color.green, "Apply changes the original material");
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        Check(material.GetColor("_Tint") == Color.red, "Apply supports Undo");
+        Call(Preview, "RestoreOriginal");
+        source.sharedMaterial = original;
+        source.SetPropertyBlock(null);
+    }
+
+    static void VerifyDrawCalls(Renderer source, Camera camera, Func<CameraType, string, Color32[]> render)
+    {
+        var mesh = new Mesh { name = "Heatmap fixture" };
+        var vertices = new Vector3[16];
+        var triangles = new int[8][];
+        for (int part = 0; part < 4; part++)
+        {
+            float left = -.5f + (part % 2) * .5f, bottom = -.5f + (part / 2) * .5f;
+            int first = part * 4;
+            vertices[first] = new Vector3(left, bottom, 0);
+            vertices[first + 1] = new Vector3(left, bottom + .5f, 0);
+            vertices[first + 2] = new Vector3(left + .5f, bottom + .5f, 0);
+            vertices[first + 3] = new Vector3(left + .5f, bottom, 0);
+            triangles[part * 2] = new[] { first, first + 1, first + 2 };
+            triangles[part * 2 + 1] = new[] { first, first + 2, first + 3 };
+        }
+        mesh.vertices = vertices;
+        mesh.subMeshCount = 8;
+        for (int part = 0; part < 8; part++) mesh.SetTriangles(triangles[part], part);
+        mesh.RecalculateBounds();
+        var obj = new GameObject("8 DrawCalls", typeof(MeshFilter), typeof(MeshRenderer));
+        obj.layer = model.layer;
+        obj.transform.position = new Vector3(.64f, 0, 0);
+        model.transform.position = new Vector3(-.64f, 0, 0);
+        obj.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var high = obj.GetComponent<MeshRenderer>();
+        high.sharedMaterials = Enumerable.Repeat(original, 8).ToArray();
+        Selection.activeGameObject = model;
+        var shader = AssetDatabase.LoadAssetAtPath<Shader>("Packages/com.aseshader.handwritten-converter/Editor/MaterialChannels/DrawCallHeatmap.shader");
+        Check(shader != null && shader.isSupported && !ShaderUtil.ShaderHasError(shader), "DrawCall color shader supported");
+        Check((int)Call(Heatmap, "Estimate", source) == 1 && (int)Call(Heatmap, "Estimate", high) == 8, "Estimated submissions match one and eight material slots");
+        Call(Heatmap, "SetWhiteAt", 8);
+        Call(Heatmap, "SetOverdraw", false);
+        string fixturePath = AssetDatabase.GenerateUniqueAssetPath("Assets/DrawCallFixture.unity");
+        string meshPath = AssetDatabase.GenerateUniqueAssetPath("Assets/DrawCallFixture.asset");
+        AssetDatabase.CreateAsset(mesh, meshPath);
+        var fixtureMaterial = new Material(original);
+        AssetDatabase.CreateAsset(fixtureMaterial, AssetDatabase.GenerateUniqueAssetPath("Assets/DrawCallFixture.mat"));
+        source.sharedMaterial = fixtureMaterial;
+        high.sharedMaterials = Enumerable.Repeat(fixtureMaterial, 8).ToArray();
+        EditorSceneManager.SaveScene(model.scene, fixturePath);
+        Check(!model.scene.isDirty, "DrawCall fixture is clean before preview");
+        var baseline = render(CameraType.Game, "drawcall-original");
+        var sceneBaseline = render(CameraType.SceneView, null);
+        view.Focus();
+        Call(Settings, "SetMaterialBinding", 3, KeyCode.D, EventModifiers.Shift);
+        Press(KeyCode.D, EventModifiers.Shift);
+        Check((bool)Heatmap.GetProperty("Active", Static).GetValue(null), "Shift+D starts DrawCall view");
+        var heat = render(CameraType.SceneView, "drawcall-heatmap");
+        var leftColor = heat[128 * 256 + 73];
+        var rightColor = heat[128 * 256 + 183];
+        Check(leftColor.g > leftColor.r + 10 && leftColor.g > leftColor.b + 10, "One-slot mesh is dark green");
+        Check(rightColor.r > leftColor.r + 50 && rightColor.g > leftColor.g + 40 && rightColor.b > leftColor.b + 50,
+            "Eight-slot mesh is visibly brighter");
+        var entries = (IEnumerable)Heatmap.GetProperty("Entries", Static).GetValue(null);
+        Check(entries.Cast<object>().Count() >= 2, "Unselected high-cost renderer appears in whole-Scene heatmap");
+        Check(source.sharedMaterial == fixtureMaterial && high.sharedMaterials.All(m => m == fixtureMaterial), "Heatmap restores original renderer slots");
+        Check(Error(render(CameraType.Game, null), baseline) < 1, "Game camera ignores heatmap");
+        view.Focus();
+        Press(KeyCode.M);
+        Check(!(bool)Heatmap.GetProperty("Active", Static).GetValue(null), "M exits DrawCall view");
+        Check(Error(render(CameraType.SceneView, "drawcall-restored"), sceneBaseline) < 1, "Heatmap exits to normal materials");
+        Check(!model.scene.isDirty, "Heatmap leaves saved scene clean");
+        Object.DestroyImmediate(obj);
+        model.transform.position = Vector3.zero;
+        source.sharedMaterial = original;
+        VerifyTransparencyOverdraw(source, camera, render);
+    }
+
+    static void VerifyTransparencyOverdraw(Renderer source, Camera camera, Func<CameraType, string, Color32[]> render)
+    {
+        source.enabled = false;
+        var transparent = new Material(original) { renderQueue = (int)RenderQueue.Transparent };
+        AssetDatabase.CreateAsset(transparent, AssetDatabase.GenerateUniqueAssetPath("Assets/OverdrawFixture.mat"));
+        var stacks = new System.Collections.Generic.List<GameObject>();
+        int[] layers = { 1, 4, 8 };
+        for (int column = 0; column < layers.Length; column++)
+        {
+            for (int layer = 0; layer < layers[column]; layer++)
+            {
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = layers[column] + " overlapping draws";
+                quad.layer = model.layer;
+                quad.transform.position = new Vector3((column - 1) * .85f, 0, layer * .015f);
+                quad.transform.localScale = Vector3.one * .65f;
+                quad.GetComponent<Renderer>().sharedMaterial = transparent;
+                stacks.Add(quad);
+            }
+        }
+        EditorSceneManager.SaveScene(model.scene);
+        var baseline = render(CameraType.Game, null);
+        Call(Heatmap, "SetWhiteAt", 8);
+        Call(Heatmap, "SetOverdraw", true);
+        Call(Heatmap, "Toggle");
+        var heat = render(CameraType.SceneView, "transparent-overdraw");
+        var one = heat[128 * 256 + 56];
+        var four = heat[128 * 256 + 128];
+        var eight = heat[128 * 256 + 200];
+        Check(one.g > one.r + 10 && one.g > one.b + 10, "Single translucent layer is green");
+        Check(four.r > one.r + 25 && eight.r > four.r + 20 && eight.b > four.b + 20,
+            "Transparent pixel overlap increases toward white for one, four and eight layers");
+        Check(eight.r > 180 && eight.g > 180 && eight.b > 180, "Eight overlapping layers reach the bright end");
+        Check(stacks.All(q => q.GetComponent<Renderer>().sharedMaterial == transparent), "Overdraw restores transparent material references");
+        Check(Error(render(CameraType.Game, null), baseline) < 1, "Overdraw leaves Game camera unchanged");
+        Call(Heatmap, "Stop");
+        Check(!model.scene.isDirty, "Overdraw leaves saved scene clean");
+        foreach (var quad in stacks) Object.DestroyImmediate(quad);
+        source.enabled = true;
+    }
+
+    static void VerifyPerformance()
+    {
+        var frames = (Array)Call(Capture, "Samples");
+        Check(frames.Length >= 2, "ProfilerRecorder history captures real editor samples");
+        var last = frames.GetValue(frames.Length - 1);
+        var values = (double[])last.GetType().GetField("values", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(last);
+        Check(double.IsNaN(values[5]) || values[5] >= 0, "Editor draw calls are available or explicitly unavailable");
+        Check(!double.IsNaN(values[10]) && values[10] > 0, "Actual process memory counter is available");
+        Check(double.IsNaN(values[0]) && double.IsNaN(values[1]), "Edit mode does not report artificial game FPS");
+        Call(Heatmap, "Toggle");
+        int count = frames.Length;
+        Call(Capture, "Update");
+        Check((int)Capture.GetProperty("Count", Static).GetValue(null) == count, "Telemetry pauses during visual debugging");
+        Call(Heatmap, "Stop");
+        Call(Capture, "Export", Path.GetFullPath("Artifacts/performance.csv"));
+        var lines = File.ReadAllLines("Artifacts/performance.csv");
+        Check(lines.Length == count + 1 && lines[0].Contains("Draw Calls"), "Recorded performance samples export as CSV");
+        Call(Capture, "Stop");
     }
 
     static double Error(Color32[] a, Color32[] b)
@@ -230,6 +421,8 @@ public static class UnityMaterialChannelsSmoke
         Application.logMessageReceived -= Log;
         EditorApplication.update -= Tick;
         Call(Preview, "RestoreOriginal");
+        Call(Heatmap, "Stop");
+        Call(Capture, "Stop");
         if (texture != null) Object.DestroyImmediate(texture);
         if (original != null) Object.DestroyImmediate(original);
         Call(Settings, "SetMaterialBinding", 0, KeyCode.C, EventModifiers.None);

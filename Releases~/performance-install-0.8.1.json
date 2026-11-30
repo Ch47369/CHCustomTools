@@ -1,0 +1,72 @@
+{
+  "version": "0.8.1",
+  "success": true,
+  "tarballSha256": "d09fd0e163f42faff153576bc84059ec49afb1301d48080f3512d08a59a8e5dc",
+  "tests": {
+    "Built-in": {
+      "unity": "2022.3.10f1",
+      "version": "0.8.1",
+      "pipeline": "Built-in",
+      "status": "Passed",
+      "failure": "",
+      "count": 75
+    },
+    "URP17": {
+      "unity": "6000.0.80f1",
+      "version": "0.8.1",
+      "pipeline": "UniversalRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 75
+    },
+    "URP14": {
+      "unity": "2022.3.10f1",
+      "version": "0.8.1",
+      "pipeline": "UniversalRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 75
+    },
+    "HDRP": {
+      "unity": "2022.3.10f1",
+      "version": "0.8.1",
+      "pipeline": "HDRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 75
+    },
+    "Play": {
+      "unity": "2022.3.10f1",
+      "version": "0.8.1",
+      "pipeline": "Built-in",
+      "status": "Passed",
+      "failure": "",
+      "count": 9,
+      "fps": 97.65911248541809,
+      "frameMs": 10.239699855446815,
+      "drawCalls": 2.0,
+      "batches": 2.0,
+      "setPass": 2.0,
+      "triangles": 62.0,
+      "memoryMiB": 204.179780960083
+    },
+    "WindowsDevelopmentPlayer": {
+      "version": "0.8.1",
+      "unity": "2022.3.10f1",
+      "pipeline": "Built-in",
+      "status": "Passed",
+      "count": 4,
+      "playerId": 310393528,
+      "fps": 59.94089902375559,
+      "drawCalls": 5.0
+    }
+  },
+  "baseline": "0.8.0",
+  "changedFiles": 40,
+  "unchangedFiles": 1236,
+  "notes": [
+    "Real Windows Development Build via PlayerConnection; final retry fixture used five cubes. Prior one-cube test timed out and logs preserved.",
+    "USB and Wi-Fi mobile hardware not available for physical validation.",
+    "DrawCall heatmap is an estimate of color-pass submissions; transparency mode accumulates geometric coverage."
+  ]
+}

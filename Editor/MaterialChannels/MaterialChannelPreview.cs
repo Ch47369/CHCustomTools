@@ -101,6 +101,7 @@ namespace ASEShaderConverter.Editor
         internal static void Select(MaterialChannel channel)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            DrawCallHeatmap.Stop();
             Channel = channel;
             Active = true;
             MarkDirty();
@@ -112,6 +113,7 @@ namespace ASEShaderConverter.Editor
             Active = false;
             Channel = MaterialChannel.BaseColor;
             Effect = false;
+            MaterialDiagnostics.Clear();
             refresh = false;
             Clear();
             SceneView.RepaintAll();
@@ -135,9 +137,11 @@ namespace ASEShaderConverter.Editor
         static void Update()
         {
             RestoreRenderers();
+            MaterialDiagnostics.Restore();
             if (!refresh) return;
             refresh = false;
             Clear();
+            if (Effect) { SceneView.RepaintAll(); return; }
             if (shader == null) shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
             if (shader == null || !shader.isSupported) return;
             foreach (var source in SelectedRenderers().ToArray()) Create(source);
@@ -198,10 +202,17 @@ namespace ASEShaderConverter.Editor
         static void Begin(Camera camera)
         {
             RestoreRenderers();
-            if (!Active || camera.cameraType != CameraType.SceneView || Previews.Count == 0) return;
+            MaterialDiagnostics.Restore();
+            if (!Active || camera.cameraType != CameraType.SceneView) return;
             cameraInProgress = camera;
             try
             {
+                if (Effect)
+                {
+                    MaterialDiagnostics.Begin(camera);
+                    return;
+                }
+                if (Previews.Count == 0) return;
                 var currentStage = StageUtility.GetCurrentStageHandle();
                 foreach (var item in Previews)
                 {
@@ -278,7 +289,11 @@ namespace ASEShaderConverter.Editor
 
         static void End(Camera camera)
         {
-            if (camera == cameraInProgress) RestoreRenderers();
+            if (camera == cameraInProgress)
+            {
+                MaterialDiagnostics.Restore();
+                RestoreRenderers();
+            }
         }
 
         static void RestoreRenderers()
@@ -310,7 +325,9 @@ namespace ASEShaderConverter.Editor
             if (!Active) return;
             Handles.BeginGUI();
             var area = new Rect(14, view.position.height - 54, Mathf.Min(350, view.position.width - 28), 24);
-            string mode = CHToolLanguage.Pick(Effect ? "单通道受光" : "贴图通道", Effect ? "Isolated lighting" : "Texture channel");
+            string mode = Effect
+                ? CHToolLanguage.Pick(MaterialDiagnostics.CompareOriginal ? "原材质" : "材质诊断", MaterialDiagnostics.CompareOriginal ? "Original" : "Material diagnostics")
+                : CHToolLanguage.Pick("贴图通道", "Texture channel");
             string channel = Channel == MaterialChannel.Normal && !Effect ? NormalViewName : MaterialChannelInputs.Names[(int)Channel];
             GUI.Box(area, channel + "  /  " + mode + "  ·  " + CHSceneToolSettings.MaterialOriginalLabel, EditorStyles.helpBox);
             Handles.EndGUI();
