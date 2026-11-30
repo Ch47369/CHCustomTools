@@ -18,6 +18,8 @@ public static class UnityMaterialChannelsSmoke
     static readonly Type Settings = Host.GetType("ASEShaderConverter.Editor.CHSceneToolSettings");
     static readonly Type Channel = Host.GetType("ASEShaderConverter.Editor.MaterialChannel");
     static readonly Type Mapping = Preview.GetNestedType("Mapping", BindingFlags.NonPublic);
+    static readonly Type ShaderMapping = Preview.GetNestedType("ShaderMapping", BindingFlags.NonPublic);
+    static readonly Type Inputs = Host.GetType("ASEShaderConverter.Editor.MaterialChannelInputs");
     static readonly Type Diagnostics = Host.GetType("ASEShaderConverter.Editor.MaterialDiagnostics");
     static readonly Type Heatmap = Host.GetType("ASEShaderConverter.Editor.DrawCallHeatmap");
     static readonly Type Capture = Host.GetType("ASEShaderConverter.Editor.PerformanceCapture");
@@ -97,12 +99,16 @@ public static class UnityMaterialChannelsSmoke
                 case 0:
                     Press(KeyCode.C);
                     Check(State<bool>("Active") && Preview.GetProperty("Channel", Static).GetValue(null).ToString() == "BaseColor", "Scene C starts with Base Color");
+                    Check(!string.IsNullOrEmpty((string)Call(Preview, "StatusText")), "Channel switch shows a transient status");
+                    var statusRect = (Rect)Call(Preview, "StatusRect", 820f, 620f, 170f);
+                    Check(Mathf.Abs(statusRect.center.x - 410f) < .01f && statusRect.y > 520, "Status is horizontally centered near the bottom");
                     Press(KeyCode.C);
                     Check(Preview.GetProperty("Channel", Static).GetValue(null).ToString() == "Normal", "Scene C cycles to Normal");
                     Press(KeyCode.C, EventModifiers.Shift);
                     Check(State<bool>("Effect"), "Scene Shift+C switches to actual-material diagnosis");
                     Press(KeyCode.M);
                     Check(!State<bool>("Active"), "Scene M restores original materials");
+                    Check(!string.IsNullOrEmpty((string)Call(Preview, "StatusText")), "Restoring material shows status");
                     Check((bool)Call(Settings, "SetMaterialBinding", 0, KeyCode.K, EventModifiers.Control), "Cycle shortcut can be reassigned");
                     Press(KeyCode.C);
                     Check(!State<bool>("Active"), "Old shortcut no longer cycles");
@@ -123,8 +129,10 @@ public static class UnityMaterialChannelsSmoke
                         Mapping.GetField("texture").SetValue(map, texture);
                         Call(Preview, "SetMapping", original, value, map);
                     }
+                    start = EditorApplication.timeSinceStartup;
                     break;
                 case 1:
+                    Check(Call(Preview, "StatusText") == null, "Status disappears after its timeout while channel remains active");
                     VerifyRendering();
                     ASEShaderConverterWindow.OpenDrawCalls();
                     Host.GetType("ASEShaderConverter.Editor.PerformancePanel").GetField("tab", Static).SetValue(null, 0);
@@ -210,6 +218,7 @@ public static class UnityMaterialChannelsSmoke
             var withHeight = Render(CameraType.SceneView, "Normal-height-and-mesh");
             Check(Error(withHeight, withNormal) > 2, "Height changes the combined normal visualization");
             Check(Error(Render(CameraType.Game, null), normalBefore) < 1, "Game camera always renders original material");
+            view.Focus();
             Press(KeyCode.M);
             Check(!State<bool>("Active"), "Scene M exits persistent channel mode");
             var restored = Render(CameraType.SceneView, "restored-scene");
@@ -217,6 +226,7 @@ public static class UnityMaterialChannelsSmoke
             Check(sceneError < 1, "Restored Scene camera renders original material, mean RGB byte error " + sceneError.ToString("F3"));
             Check(model.scene.isDirty == sceneDirty, "Preview does not alter scene dirty state");
             VerifyDiagnostics(source, camera, Render);
+            VerifyAutomaticInputs(source, Render);
             VerifyDrawCalls(source, camera, Render);
         }
         finally
@@ -226,6 +236,115 @@ public static class UnityMaterialChannelsSmoke
             RenderTexture.ReleaseTemporary(target);
             Object.DestroyImmediate(tex);
             Object.DestroyImmediate(camera.gameObject);
+        }
+    }
+
+    static object Resolve(Material material, string channel) => Call(Inputs, "Resolve", material, Enum.Parse(Channel, channel));
+    static T InputField<T>(object input, string name) => (T)input.GetType().GetField(name).GetValue(input);
+
+    static void CheckInput(Material material, string channel, string property, string component = null)
+    {
+        var input = Resolve(material, channel);
+        Check(InputField<string>(input, "property") == property && InputField<Texture>(input, "texture") == material.GetTexture(property),
+            channel + " resolves the assigned " + property + " texture");
+        if (component != null)
+            Check(input.GetType().GetField("component").GetValue(input).ToString() == component, channel + " resolves packed " + component);
+    }
+
+    static void VerifyAutomaticInputs(Renderer source, Func<CameraType, string, Color32[]> render)
+    {
+        const string shaderPath = "Assets/CustomChannelFixture.shader";
+        File.WriteAllText(shaderPath, @"Shader ""Hidden/CH/CustomChannelFixture"" {
+Properties {
+_BaseTex (""Base Tex"", 2D) = ""white"" {}
+_NormalTex (""Normal Tex"", 2D) = ""bump"" {}
+_ORMTex (""ORM Tex"", 2D) = ""white"" {}
+_CustomA (""Curvature"", 2D) = ""white"" {}
+_CustomB (""Unknown"", 2D) = ""white"" {}
+_MinSmoothness (""Minimum"", Float) = 0.2
+_MaxSmoothness (""Maximum"", Float) = 0.8
+_OcclusionStrength (""AO strength"", Float) = 0.75
+}
+SubShader { Pass {} }
+}");
+        AssetDatabase.ImportAsset(shaderPath, ImportAssetOptions.ForceSynchronousImport);
+        var shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
+        var material = new Material(shader);
+        var height = new Texture2D(2, 2) { name = "Artifact_Height" };
+        try
+        {
+            material.SetTexture("_BaseTex", texture);
+            material.SetTexture("_NormalTex", texture);
+            material.SetTexture("_ORMTex", texture);
+            material.SetTexture("_CustomA", texture);
+            material.SetTexture("_CustomB", height);
+            CheckInput(material, "BaseColor", "_BaseTex");
+            CheckInput(material, "Normal", "_NormalTex");
+            CheckInput(material, "AO", "_ORMTex", "Red");
+            CheckInput(material, "Roughness", "_ORMTex", "Green");
+            CheckInput(material, "Metallic", "_ORMTex", "Blue");
+            CheckInput(material, "Curvature", "_CustomA");
+            CheckInput(material, "Height", "_CustomB");
+            var roughness = Resolve(material, "Roughness");
+            Check(Mathf.Abs(InputField<float>(roughness, "scale") - .6f) < .0001f &&
+                Mathf.Abs(InputField<float>(roughness, "bias") - .2f) < .0001f, "Packed roughness handles smoothness bounds");
+            source.sharedMaterial = material;
+            Call(Preview, "Select", Enum.Parse(Channel, "BaseColor"));
+            Call(Preview, "Update");
+            var automatic = render(CameraType.SceneView, "custom-base-color");
+            var manual = Activator.CreateInstance(Mapping);
+            Mapping.GetField("texture").SetValue(manual, texture);
+            Call(Preview, "SetMapping", material, Enum.Parse(Channel, "BaseColor"), manual);
+            Check(Error(automatic, render(CameraType.SceneView, null)) < 1, "Automatic custom BaseTex renders the assigned texture");
+            Call(Preview, "SetMapping", material, Enum.Parse(Channel, "BaseColor"), Activator.CreateInstance(Mapping));
+            var saved = Activator.CreateInstance(ShaderMapping);
+            ShaderMapping.GetField("property").SetValue(saved, "_CustomA");
+            ShaderMapping.GetField("uv").SetValue(saved, 1);
+            Call(Preview, "SetShaderMapping", shader, Enum.Parse(Channel, "BaseColor"), saved);
+            var cache = Preview.GetField("ShaderMappings", Static).GetValue(null);
+            cache.GetType().GetMethod("Clear").Invoke(cache, null);
+            var second = new Material(shader);
+            try
+            {
+                second.SetTexture("_CustomA", height);
+                object[] arguments = { second, Enum.Parse(Channel, "BaseColor"), 0 };
+                var input = Call(Preview, "ResolveInput", arguments);
+                Check(InputField<Texture>(input, "texture") == height && (int)arguments[2] == 1,
+                    "Saved shader mapping reloads and uses each material's own texture and UV");
+            }
+            finally { Object.DestroyImmediate(second); }
+            Call(Preview, "SetShaderMapping", shader, Enum.Parse(Channel, "BaseColor"), Activator.CreateInstance(ShaderMapping));
+            Call(Preview, "RestoreOriginal");
+            source.sharedMaterial = original;
+
+            // Optional local-only fixture uses the actual user's material, never included in the package.
+            var artifact = AssetDatabase.LoadAssetAtPath<Material>("Assets/PrivateChannelFixture/Artifact.mat");
+            if (artifact != null)
+            {
+                CheckInput(artifact, "BaseColor", "_BaseTex");
+                CheckInput(artifact, "Normal", "_NormalTex");
+                CheckInput(artifact, "AO", "_ORMTex", "Red");
+                CheckInput(artifact, "Roughness", "_ORMTex", "Green");
+                CheckInput(artifact, "Metallic", "_ORMTex", "Blue");
+                source.sharedMaterial = artifact;
+                Call(Preview, "Select", Enum.Parse(Channel, "BaseColor"));
+                Call(Preview, "Update");
+                var actual = render(CameraType.SceneView, "artifact-base-color");
+                var map = Activator.CreateInstance(Mapping);
+                Mapping.GetField("texture").SetValue(map, artifact.GetTexture("_BaseTex"));
+                Call(Preview, "SetMapping", artifact, Enum.Parse(Channel, "BaseColor"), map);
+                Check(Error(actual, render(CameraType.SceneView, null)) < 1, "Actual artifact Base Color matches explicitly assigned texture");
+                Call(Preview, "RestoreOriginal");
+                source.sharedMaterial = original;
+            }
+        }
+        finally
+        {
+            Call(Preview, "SetShaderMapping", shader, Enum.Parse(Channel, "BaseColor"), Activator.CreateInstance(ShaderMapping));
+            Call(Preview, "RestoreOriginal");
+            source.sharedMaterial = original;
+            Object.DestroyImmediate(material);
+            Object.DestroyImmediate(height);
         }
     }
 

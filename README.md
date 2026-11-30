@@ -1,3 +1,5 @@
+**0.8.3** · 自定义 Shader 贴图通道自动识别、ORM/RMA 等打包通道解析、按 Shader 保存属性映射，Scene 底部居中短暂显示通道切换提示。
+
 **0.8.2** · 性能分析成为工具集独立一级菜单，菜单文字随统一语言设置切换。
 
 **0.8.1** · 场景性能分析包含实时 Profiler 指标、趋势图及 CSV、DrawCall 与透明叠加热度、场景资源排行。材质诊断基于原着色器和场景光照，并提供 A/B 参数预览。Development Build 支持 Unity PlayerConnection 遥测与 Agent 读取。

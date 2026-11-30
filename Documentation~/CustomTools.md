@@ -43,7 +43,7 @@
 
 在层级选择模型，再将焦点移到 Scene。C 循环 Base Color、Normal、Roughness、Metallic、AO、Curvature、Height 和 Opacity。Shift+C 在贴图通道与实际材质诊断之间切换，M 恢复原材质。三个按键可在 **设置 → 常规 → 材质通道快捷键** 修改。
 
-**场景工具 → 材质通道检查** 可直接选通道，为自定义材质指定贴图、采样分量及 UV 集。自动识别常见 Built-in、URP、HDRP 材质属性，包括 Smoothness 反算及 HDRP Mask Map。受光模式使用固定预览光照。Height 表现为表面凹凸，Curvature 显示凸凹信息。选择不同模型时沿用当前通道，贴图覆盖在本次编辑会话中有效。
+**场景工具 → 材质通道检查** 可直接选通道，为自定义材质指定贴图、采样分量及 UV 集。自动识别常见 Built-in、URP、HDRP 属性、自定义 Shader 的名称和标签、MainTexture/Normal 标志、贴图命名及 ORM/ARM/RMA/MRA 打包格式。识别失败或特殊采样布局可从 Shader 贴图属性中选择来源，设置 RGBA、反相及 UV，按 Shader 在本机当前项目记忆，其他材质自动使用自身贴图。单材质贴图覆盖在本次编辑会话中有效。切换时 Scene 底部居中显示约1.6秒提示。
 
 Normal 默认使用「法线 + 高度 + 网格」，以 Scene 相机方向显示合成法线。没有 Height 时叠加法线贴图和网格，两种贴图都缺失时显示网格法线。法线显示可切换到「仅法线贴图」，检查切线空间纹理。玉蟾材质的 `_MicroNormal` 和 `_MicroStrength` 可自动读取。Height 通道手动指定的贴图、分量及 UV 也用于合成。
 

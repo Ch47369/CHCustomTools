@@ -20,6 +20,15 @@ namespace ASEShaderConverter.Editor
             public int uv;
         }
 
+        [System.Serializable]
+        internal struct ShaderMapping
+        {
+            public string property;
+            public TextureComponent component;
+            public bool invert;
+            public int uv;
+        }
+
         sealed class PreviewRenderer
         {
             public Renderer source;
@@ -36,8 +45,11 @@ namespace ASEShaderConverter.Editor
         static readonly List<PreviewRenderer> Previews = new List<PreviewRenderer>();
         static readonly Dictionary<Renderer, bool> Hidden = new Dictionary<Renderer, bool>();
         static readonly Dictionary<(Material, MaterialChannel), Mapping> Mappings = new Dictionary<(Material, MaterialChannel), Mapping>();
+        static readonly Dictionary<(Shader, MaterialChannel), ShaderMapping> ShaderMappings = new Dictionary<(Shader, MaterialChannel), ShaderMapping>();
         static Camera cameraInProgress;
         static bool refresh;
+        const double StatusDuration = 1.6;
+        static double statusUntil;
         static Shader shader;
         internal static bool Active { get; private set; }
         internal static bool Effect { get; private set; }
@@ -47,6 +59,7 @@ namespace ASEShaderConverter.Editor
         internal static void SetRawNormals(bool raw)
         {
             RawNormals = raw;
+            if (Active) ShowStatus();
             SceneView.RepaintAll();
         }
 
@@ -104,6 +117,7 @@ namespace ASEShaderConverter.Editor
             DrawCallHeatmap.Stop();
             Channel = channel;
             Active = true;
+            ShowStatus();
             MarkDirty();
         }
 
@@ -116,6 +130,7 @@ namespace ASEShaderConverter.Editor
             MaterialDiagnostics.Clear();
             refresh = false;
             Clear();
+            ShowStatus();
             SceneView.RepaintAll();
             return true;
         }
@@ -132,12 +147,49 @@ namespace ASEShaderConverter.Editor
             MarkDirty();
         }
 
+        static string MappingKey(Shader source, MaterialChannel channel)
+        {
+            string path = AssetDatabase.GetAssetPath(source);
+            string identity = string.IsNullOrEmpty(path) ? source.name : AssetDatabase.AssetPathToGUID(path);
+            return "CH.CustomTools.MaterialChannel." + Hash128.Compute(Application.dataPath + "|" + identity) + "." + channel;
+        }
+
+        internal static ShaderMapping GetShaderMapping(Shader source, MaterialChannel channel)
+        {
+            if (source == null) return default;
+            if (ShaderMappings.TryGetValue((source, channel), out var mapping)) return mapping;
+            string json = EditorPrefs.GetString(MappingKey(source, channel), "");
+            if (!string.IsNullOrEmpty(json))
+            {
+                try { mapping = JsonUtility.FromJson<ShaderMapping>(json); }
+                catch (System.ArgumentException) { mapping = default; }
+            }
+            ShaderMappings[(source, channel)] = mapping;
+            return mapping;
+        }
+
+        internal static void SetShaderMapping(Shader source, MaterialChannel channel, ShaderMapping mapping)
+        {
+            if (source == null) return;
+            string key = MappingKey(source, channel);
+            if (string.IsNullOrEmpty(mapping.property)) EditorPrefs.DeleteKey(key);
+            else EditorPrefs.SetString(key, JsonUtility.ToJson(mapping));
+            ShaderMappings[(source, channel)] = mapping;
+            MarkDirty();
+            SceneView.RepaintAll();
+        }
+
         static void MarkDirty() { refresh = Active; }
 
         static void Update()
         {
             RestoreRenderers();
             MaterialDiagnostics.Restore();
+            if (statusUntil > 0 && EditorApplication.timeSinceStartup >= statusUntil)
+            {
+                statusUntil = 0;
+                SceneView.RepaintAll();
+            }
             if (!refresh) return;
             refresh = false;
             Clear();
@@ -278,12 +330,25 @@ namespace ASEShaderConverter.Editor
             var input = MaterialChannelInputs.Resolve(original, channel);
             var mapping = GetMapping(original, channel);
             uv = mapping.uv;
-            if (mapping.texture == null) return input;
-            input.texture = mapping.texture;
-            input.property = null;
-            input.component = mapping.component;
-            input.scale = mapping.invert ? -1 : 1;
-            input.bias = mapping.invert ? 1 : 0;
+            if (mapping.texture != null)
+            {
+                input.texture = mapping.texture;
+                input.property = null;
+                input.component = mapping.component;
+                input.scale = mapping.invert ? -1 : 1;
+                input.bias = mapping.invert ? 1 : 0;
+                return input;
+            }
+            var saved = GetShaderMapping(original.shader, channel);
+            if (!string.IsNullOrEmpty(saved.property) && MaterialChannelInputs.TextureProperties(original).Contains(saved.property))
+            {
+                input.texture = original.GetTexture(saved.property) as Texture2D;
+                input.property = saved.property;
+                input.component = saved.component;
+                input.scale = saved.invert ? -1 : 1;
+                input.bias = saved.invert ? 1 : 0;
+                uv = Mathf.Clamp(saved.uv, 0, 1);
+            }
             return input;
         }
 
@@ -320,17 +385,40 @@ namespace ASEShaderConverter.Editor
             Previews.Clear();
         }
 
-        static void DrawStatus(SceneView view)
+        static void ShowStatus()
         {
-            if (!Active) return;
-            Handles.BeginGUI();
-            var area = new Rect(14, view.position.height - 54, Mathf.Min(350, view.position.width - 28), 24);
+            statusUntil = EditorApplication.timeSinceStartup + StatusDuration;
+            SceneView.RepaintAll();
+        }
+
+        static string StatusText()
+        {
+            if (statusUntil <= EditorApplication.timeSinceStartup) return null;
+            if (!Active) return CHToolLanguage.Pick("正常材质", "Original materials");
             string mode = Effect
                 ? CHToolLanguage.Pick(MaterialDiagnostics.CompareOriginal ? "原材质" : "材质诊断", MaterialDiagnostics.CompareOriginal ? "Original" : "Material diagnostics")
                 : CHToolLanguage.Pick("贴图通道", "Texture channel");
-            string channel = Channel == MaterialChannel.Normal && !Effect ? NormalViewName : MaterialChannelInputs.Names[(int)Channel];
-            GUI.Box(area, channel + "  /  " + mode + "  ·  " + CHSceneToolSettings.MaterialOriginalLabel, EditorStyles.helpBox);
-            Handles.EndGUI();
+            string channel = Channel == MaterialChannel.Normal && !Effect ? NormalViewName : MaterialChannelInputs.DisplayNames[(int)Channel];
+            return channel + "  /  " + mode;
+        }
+
+        static Rect StatusRect(float width, float height, float textWidth)
+        {
+            float boxWidth = Mathf.Min(textWidth + 36, Mathf.Max(0, width - 24));
+            return new Rect((width - boxWidth) * .5f, Mathf.Max(0, height - 76), boxWidth, 32);
+        }
+
+        static void DrawStatus(SceneView view)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            string text = StatusText();
+            if (text == null) return;
+            var style = new GUIStyle(EditorStyles.helpBox) { alignment = TextAnchor.MiddleCenter, fontSize = 13, fontStyle = FontStyle.Bold };
+            var content = new GUIContent(text);
+            var area = StatusRect(view.position.width, view.position.height, style.CalcSize(content).x);
+            Handles.BeginGUI();
+            try { GUI.Box(area, content, style); }
+            finally { Handles.EndGUI(); }
         }
     }
 }

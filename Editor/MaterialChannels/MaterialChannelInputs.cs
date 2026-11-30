@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,15 +15,155 @@ namespace ASEShaderConverter.Editor
         internal static readonly string[] Names = { "Base Color", "Normal", "Roughness", "Metallic", "AO", "Curvature", "Height", "Opacity" };
         static readonly string[][] Properties =
         {
-            new[] { "_BaseMap", "_BaseColorMap", "_BaseColorTexture", "_AlbedoMap", "_MainTex" },
+            new[] { "_BaseMap", "_BaseColorMap", "_BaseColorTexture", "_BaseTex", "_AlbedoMap", "_MainTex" },
             new[] { "_BumpMap", "_NormalMap", "_NormalTexture", "_NormalTex", "_MicroNormal" },
             new[] { "_RoughnessMap", "_RoughnessTex", "_RoughnessTexture" },
-            new[] { "_MetallicMap", "_MetallicGlossMap", "_MetallicTex" },
+            new[] { "_MetallicMap", "_MetallicGlossMap", "_MetallicTex", "_MetalnessMap" },
             new[] { "_OcclusionMap", "_AOMap", "_AmbientOcclusionMap", "_OcclusionTex" },
             new[] { "_CurvatureMap", "_CurvatureTex", "_CurvatureTexture" },
             new[] { "_HeightMap", "_ParallaxMap", "_DisplacementMap", "_HeightTex" },
             new[] { "_OpacityMap", "_AlphaMap", "_TransparencyMap", "_OpacityTex" }
         };
+        static readonly string[][] Terms =
+        {
+            new[] { "basecolor", "base", "basetex", "basemap", "albedo", "diffuse", "maintex", "diff", "color", "bc", "基础色", "底色", "颜色" },
+            new[] { "normal", "normalmap", "bump", "nrm", "法线" },
+            new[] { "roughness", "rough", "粗糙度" },
+            new[] { "metallic", "metalness", "metal", "金属度", "金属" },
+            new[] { "ambientocclusion", "occlusion", "ao", "遮蔽" },
+            new[] { "curvature", "curv", "曲率" },
+            new[] { "height", "parallax", "displacement", "高度", "视差", "置换" },
+            new[] { "opacity", "alpha", "transparency", "不透明度", "透明度" }
+        };
+
+        internal static string[] DisplayNames => new[]
+        {
+            CHToolLanguage.Pick("基础色", "Base Color"), CHToolLanguage.Pick("法线", "Normal"),
+            CHToolLanguage.Pick("粗糙度", "Roughness"), CHToolLanguage.Pick("金属度", "Metallic"),
+            "AO", CHToolLanguage.Pick("曲率", "Curvature"), CHToolLanguage.Pick("高度", "Height"),
+            CHToolLanguage.Pick("不透明度", "Opacity")
+        };
+
+        static string Normalize(string name) => new string(name.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+        internal static string[] TextureProperties(Material material)
+        {
+            if (material == null || material.shader == null) return Array.Empty<string>();
+            var shader = material.shader;
+            var names = new List<string>();
+            for (int i = 0; i < shader.GetPropertyCount(); i++)
+                if (shader.GetPropertyType(i) == ShaderPropertyType.Texture && shader.GetPropertyTextureDimension(i) == TextureDimension.Tex2D)
+                    names.Add(shader.GetPropertyName(i));
+            return names.ToArray();
+        }
+
+        static int Match(string text, string[] terms)
+        {
+            string name = Normalize(text);
+            if (terms.Contains(name)) return 2;
+            foreach (string suffix in new[] { "texture", "map", "tex" })
+                if (name.EndsWith(suffix, StringComparison.Ordinal) && name.Length > suffix.Length)
+                    name = name.Substring(0, name.Length - suffix.Length);
+            return terms.Any(term => name == term) ? 2 :
+                terms.Any(term => term.Length >= 4 && name.EndsWith(term, StringComparison.Ordinal)) ? 1 : 0;
+        }
+
+        static string FindSemanticTexture(Material source, string[] terms, MaterialChannel? channel = null)
+        {
+            string best = null;
+            int score = 0;
+            bool ambiguous = false;
+            foreach (string property in TextureProperties(source))
+            {
+                if (!(source.GetTexture(property) is Texture2D texture)) continue;
+                int i = source.shader.FindPropertyIndex(property);
+                var flags = source.shader.GetPropertyFlags(i);
+                string label = source.shader.GetPropertyDescription(i);
+                string name = Normalize(property + label);
+                if (name.Contains("detail") || name.Contains("matcap") || name.Contains("emission") ||
+                    name.Contains("dissolve") || name.Contains("lightmap")) continue;
+                bool normal = (flags & ShaderPropertyFlags.Normal) != 0;
+                if (!normal && channel == MaterialChannel.Normal)
+                    normal = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture)) is TextureImporter importer &&
+                        importer.textureType == TextureImporterType.NormalMap;
+                if (channel.HasValue && channel != MaterialChannel.Normal && normal) continue;
+                int propertyMatch = Math.Max(Match(property, terms), Match(label, terms));
+                // A filename can identify a generically named slot, but should not override a
+                // slot explicitly described as a different material channel.
+                bool otherChannel = channel.HasValue && Terms.Where((_, index) => index != (int)channel.Value)
+                    .Any(other => Match(property, other) > 0 || Match(label, other) > 0);
+                int rank = propertyMatch * 3;
+                if (!otherChannel) rank = Math.Max(rank, Match(texture.name, terms));
+                if (channel == MaterialChannel.BaseColor && (flags & ShaderPropertyFlags.MainTexture) != 0) rank = 9;
+                if (channel == MaterialChannel.Normal && normal) rank = Math.Max(rank, 7);
+                if (rank == 0 || rank < score) continue;
+                if (rank > score)
+                {
+                    best = property;
+                    score = rank;
+                    ambiguous = false;
+                }
+                else if (source.GetTexture(best) != texture) ambiguous = true;
+            }
+            return ambiguous ? null : best;
+        }
+
+        static string FindChannelTexture(Material source, MaterialChannel channel)
+        {
+            if (channel == MaterialChannel.BaseColor)
+            {
+                // Respect an explicit [MainTexture] even when the shader also exposes compatibility slots.
+                foreach (string property in TextureProperties(source))
+                    if ((source.shader.GetPropertyFlags(source.shader.FindPropertyIndex(property)) & ShaderPropertyFlags.MainTexture) != 0 &&
+                        source.GetTexture(property) is Texture2D) return property;
+            }
+            return FindTexture(source, Properties[(int)channel]) ?? FindSemanticTexture(source, Terms[(int)channel], channel);
+        }
+
+        static Color BaseTint(Material source)
+        {
+            var shader = source.shader;
+            for (int i = 0; i < shader.GetPropertyCount(); i++)
+                if (shader.GetPropertyType(i) == ShaderPropertyType.Color &&
+                    (shader.GetPropertyFlags(i) & ShaderPropertyFlags.MainColor) != 0)
+                    return source.GetColor(shader.GetPropertyName(i));
+            foreach (var name in new[] { "_BaseColor", "_Color", "_MainTexColor" })
+                if (source.HasColor(name)) return source.GetColor(name);
+            return Color.white;
+        }
+
+        static bool ResolvePacked(Material source, MaterialChannel channel, ref Input data)
+        {
+            if (channel != MaterialChannel.Roughness && channel != MaterialChannel.Metallic && channel != MaterialChannel.AO) return false;
+            // Explicit packed conventions. ORM = Occlusion/Roughness/Metallic.
+            foreach (string layout in new[] { "orm", "arm", "rma", "mra" })
+            {
+                string property = FindSemanticTexture(source, new[] { layout });
+                if (property == null) continue;
+                char letter = channel == MaterialChannel.Roughness ? 'r' : channel == MaterialChannel.Metallic ? 'm' : layout == "orm" ? 'o' : 'a';
+                data.property = property;
+                data.component = (TextureComponent)layout.IndexOf(letter);
+                if (channel == MaterialChannel.Roughness)
+                {
+                    float min = Value(source, 0, "_MinSmoothness");
+                    float max = Value(source, 1, "_MaxSmoothness");
+                    data.scale = max - min;
+                    data.bias = 1 - max;
+                }
+                else if (channel == MaterialChannel.Metallic)
+                {
+                    data.bias = Value(source, 0, "_MinMetallic");
+                    data.scale = Value(source, 1, "_MaxMetallic") - data.bias;
+                }
+                else
+                {
+                    data.scale = Value(source, 1, "_OcclusionStrength");
+                    data.bias = 1 - data.scale;
+                }
+                return true;
+            }
+            return false;
+        }
         internal struct Input
         {
             public Texture texture;
@@ -93,12 +235,16 @@ namespace ASEShaderConverter.Editor
         {
             var data = new Input { scale = 1, strength = 1, tint = Color.white };
             if (source == null) return data;
-            data.property = FindTexture(source, Properties[(int)channel]);
+            data.property = FindChannelTexture(source, channel);
+            if (data.property == null && ResolvePacked(source, channel, ref data))
+            {
+                data.texture = source.GetTexture(data.property);
+                return data;
+            }
             switch (channel)
             {
                 case MaterialChannel.BaseColor:
-                    foreach (var name in new[] { "_BaseColor", "_Color", "_MainTexColor" })
-                        if (source.HasColor(name)) { data.tint = source.GetColor(name); break; }
+                    data.tint = BaseTint(source);
                     break;
                 case MaterialChannel.Normal:
                     data.strength = data.property == "_MicroNormal"
@@ -115,7 +261,17 @@ namespace ASEShaderConverter.Editor
                     }
                     bool albedoAlpha = Value(source, 0, "_SmoothnessTextureChannel") > .5f ||
                         source.IsKeywordEnabled("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-                    data.property = albedoAlpha ? FindTexture(source, Properties[0]) : FindTexture(source, "_MaskMap", "_MetallicGlossMap", "_SpecGlossMap");
+                    data.property = albedoAlpha ? FindChannelTexture(source, MaterialChannel.BaseColor) : FindTexture(source, "_MaskMap", "_MetallicGlossMap", "_SpecGlossMap");
+                    if (data.property == null)
+                    {
+                        data.property = FindSemanticTexture(source, new[] { "smoothness", "glossiness", "gloss", "光滑度" });
+                        if (data.property != null)
+                        {
+                            data.scale = -1;
+                            data.bias = 1;
+                            break;
+                        }
+                    }
                     data.component = TextureComponent.Alpha;
                     if (data.property == "_MaskMap")
                     {
@@ -174,11 +330,10 @@ namespace ASEShaderConverter.Editor
                 case MaterialChannel.Opacity:
                     if (data.property == null)
                     {
-                        data.property = FindTexture(source, Properties[0]);
+                        data.property = FindChannelTexture(source, MaterialChannel.BaseColor);
                         data.component = TextureComponent.Alpha;
                     }
-                    foreach (var name in new[] { "_BaseColor", "_Color", "_MainTexColor" })
-                        if (source.HasColor(name)) { data.scale = source.GetColor(name).a; break; }
+                    data.scale = BaseTint(source).a;
                     break;
             }
             if (data.property != null) data.texture = source.GetTexture(data.property);

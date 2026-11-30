@@ -1,0 +1,56 @@
+{
+  "success": true,
+  "version": "0.8.3",
+  "tarballSha256": "dec08fb315dbff831422e9b75d2df9d71b747676e805f618cd3a6ff4acf369b8",
+  "baselineSha256": "fa1c23bdfa0640e739e27508bab4b251f850b525f6c2f243a3b251010422190b",
+  "changedFiles": [
+    "AGENTS.md",
+    "Documentation~/CustomTools.md",
+    "Editor/MaterialChannels/MaterialChannelInputs.cs",
+    "Editor/MaterialChannels/MaterialChannelPreview.cs",
+    "Editor/MaterialChannels/MaterialChannelsPanel.cs",
+    "README.md",
+    "Tests/UnityMaterialChannelsSmoke.cs",
+    "package.json"
+  ],
+  "unchangedFiles": 1268,
+  "tests": [
+    {
+      "unity": "2022.3.10f1",
+      "version": "0.8.3",
+      "pipeline": "Built-in",
+      "status": "Passed",
+      "failure": "",
+      "count": 92
+    },
+    {
+      "unity": "2022.3.10f1",
+      "version": "0.8.3",
+      "pipeline": "UniversalRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 92
+    },
+    {
+      "unity": "2022.3.10f1",
+      "version": "0.8.3",
+      "pipeline": "HDRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 92
+    },
+    {
+      "unity": "6000.0.80f1",
+      "version": "0.8.3",
+      "pipeline": "UniversalRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 101
+    }
+  ],
+  "privateFixture": "Actual custom PBR material and its texture inputs verified in an isolated URP17 project; material and texture assets excluded from release.",
+  "initialTestCorrections": [
+    "Wait for the transient notification timeout in the test fixture.",
+    "Restore SceneView focus before sending M in HDRP test."
+  ]
+}

@@ -1,3 +1,5 @@
+0.8.3 接续：材质通道识别扩大到 Shader 声明的二维属性、MainTexture/Normal 标志、属性标签和贴图命名，支持 BaseTex、ORM/ARM/RMA/MRA。按 Shader 保存手动属性、RGBA/反相/UV 映射，本机项目隔离。Scene 底部居中提示1.6秒。固定0.8.2包白名单，用户材质/Shader/贴图仅独立夹具本地测试，不带 Backend/SidebarLine。
+
 0.8.2 接续：性能分析移到统一工具集独立一级导航，保留 drawCalls 页面标识/快捷入口/性能面板三页，中文与 English 随统一设置。固定0.8.1包白名单，仅导航、对应测试与说明，原性能/Runtime/围栏保护，不带 Backend/SidebarLine。
 
 0.8.1 接续：材质诊断以原 Shader/Scene 光照和临时逐槽 MaterialPropertyBlock 预览，连续参数与 A/B/Undo 应用，保留贴图与 Normal 合成。场景性能页真实 ProfilerRecorder、Play 帧时间、CSV、资源排行及 DrawCall 估算与透明几何叠加，订阅还原与本地采样互斥。独立 CH.CustomTools.Performance 运行时程序集，Development Build Unity PlayerConnection 5Hz，Agent schema1 performanceSnapshot 只读（Play 仅此操作）。固定0.8.0包白名单，不带 Backend/SidebarLine，不改用户工程；失败保留。

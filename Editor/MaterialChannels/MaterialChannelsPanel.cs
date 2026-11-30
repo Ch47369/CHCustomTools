@@ -24,7 +24,7 @@ namespace ASEShaderConverter.Editor
                     EditorGUILayout.HelpBox(T("请选择带网格的场景模型。", "Select a scene mesh or skinned mesh."), MessageType.Info);
                     return;
                 }
-                var channels = MaterialChannelInputs.Names;
+                var channels = MaterialChannelInputs.DisplayNames;
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button(T("贴图通道", "Texture channel")))
@@ -65,6 +65,7 @@ namespace ASEShaderConverter.Editor
                     return;
                 }
                 var input = MaterialChannelInputs.Resolve(selectedMaterial, channel);
+                DrawShaderMapping(selectedMaterial, channel, input);
                 var mapping = MaterialChannelPreview.GetMapping(selectedMaterial, channel);
                 EditorGUI.BeginChangeCheck();
                 mapping.texture = (Texture2D)EditorGUILayout.ObjectField(T("指定通道贴图", "Override texture"), mapping.texture, typeof(Texture2D), false);
@@ -80,10 +81,18 @@ namespace ASEShaderConverter.Editor
                 else
                 {
                     mapping.uv = 0;
-                    EditorGUILayout.LabelField(T("自动来源", "Automatic source"),
-                        input.property ?? (channel == MaterialChannel.Normal
-                            ? T("未检测到法线贴图", "No normal texture detected")
-                            : T("材质数值或默认值", "Material value or default")));
+                    var resolved = MaterialChannelPreview.ResolveInput(selectedMaterial, channel, out _);
+                    string description = resolved.property ?? T("材质数值或默认值", "Material value or default");
+                    if (resolved.texture != null)
+                    {
+                        if (channel != MaterialChannel.BaseColor && channel != MaterialChannel.Normal)
+                            description += " (" + resolved.component + ")";
+                        EditorGUILayout.LabelField(T("当前来源", "Resolved source"), description);
+                        EditorGUILayout.LabelField(T("贴图", "Texture"), resolved.texture.name);
+                    }
+                    else
+                        EditorGUILayout.HelpBox(T("未找到该通道贴图。当前显示材质数值或默认值，可在上方指定 Shader 贴图属性。",
+                            "No texture detected. Showing the material value or default. Choose a shader texture property above."), MessageType.Info);
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
@@ -98,6 +107,45 @@ namespace ASEShaderConverter.Editor
                             input.texture != null || mapping.texture != null ? T("法线贴图 + 网格", "Normal map + mesh") : T("网格法线", "Mesh normals"));
                 }
 
+            }
+        }
+        static void DrawShaderMapping(Material material, MaterialChannel channel, MaterialChannelInputs.Input automatic)
+        {
+            var properties = MaterialChannelInputs.TextureProperties(material);
+            var shader = material.shader;
+            var saved = MaterialChannelPreview.GetShaderMapping(shader, channel);
+            var labels = new[] { T("自动识别", "Automatic") }.Concat(properties.Select(property =>
+            {
+                var tex = material.GetTexture(property);
+                string name = shader.GetPropertyDescription(shader.FindPropertyIndex(property));
+                return name + " (" + property + ")" + (tex != null ? " — " + tex.name : "");
+            })).ToArray();
+            int index = System.Array.IndexOf(properties, saved.property) + 1;
+            EditorGUI.BeginChangeCheck();
+            int next = EditorGUILayout.Popup(T("Shader 贴图属性", "Shader texture property"), index, labels);
+            if (next != index)
+            {
+                saved.property = next == 0 ? null : properties[next - 1];
+                saved.component = saved.property == automatic.property ? automatic.component : TextureComponent.Red;
+                saved.invert = saved.property == automatic.property && automatic.scale < 0;
+                saved.uv = 0;
+            }
+            if (next > 0)
+            {
+                if (channel != MaterialChannel.BaseColor && channel != MaterialChannel.Normal)
+                {
+                    saved.component = (TextureComponent)EditorGUILayout.EnumPopup(T("采样分量", "Component"), saved.component);
+                    saved.invert = EditorGUILayout.Toggle(T("反相", "Invert"), saved.invert);
+                }
+                saved.uv = EditorGUILayout.Popup(T("网格 UV", "Mesh UV"), Mathf.Clamp(saved.uv, 0, 1), new[] { "UV0", "UV1" });
+                EditorGUILayout.LabelField(T("同一 Shader 的材质共用此设置", "Shared by materials using this shader"), EditorStyles.miniLabel);
+            }
+            if (EditorGUI.EndChangeCheck())
+            {
+                MaterialChannelPreview.SetShaderMapping(shader, channel, saved);
+                // Selecting a property returns to reading each material's own texture.
+                MaterialChannelPreview.SetMapping(material, channel, default);
+                MaterialChannelPreview.Select(channel);
             }
         }
         static void DrawDiagnostics(Material material, MaterialChannel channel)
