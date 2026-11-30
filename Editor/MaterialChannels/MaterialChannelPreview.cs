@@ -42,6 +42,17 @@ namespace ASEShaderConverter.Editor
         internal static bool Active { get; private set; }
         internal static bool Effect { get; private set; }
         internal static MaterialChannel Channel { get; private set; }
+        internal static bool RawNormals { get; private set; }
+
+        internal static void SetRawNormals(bool raw)
+        {
+            RawNormals = raw;
+            SceneView.RepaintAll();
+        }
+
+        internal static string NormalViewName => RawNormals
+            ? CHToolLanguage.Pick("仅法线贴图", "Normal map only")
+            : CHToolLanguage.Pick("法线 + 高度 + 网格", "Normal + Height + Mesh");
 
         static MaterialChannelPreview()
         {
@@ -228,17 +239,16 @@ namespace ASEShaderConverter.Editor
                     {
                         var original = item.originals[slot];
                         if (original == null) continue;
-                        var input = MaterialChannelInputs.Resolve(original, Channel);
-                        var mapping = GetMapping(original, Channel);
-                        if (mapping.texture != null)
+                        var material = item.materials[slot];
+                        var input = ResolveInput(original, Channel, out int uv);
+                        input.Apply(material, original, Channel, Effect, uv);
+                        bool composite = Channel == MaterialChannel.Normal && !Effect && !RawNormals;
+                        material.SetFloat("_CompositeNormal", composite ? 1 : 0);
+                        if (composite)
                         {
-                            input.texture = mapping.texture;
-                            input.property = null;
-                            input.component = mapping.component;
-                            input.scale = mapping.invert ? -1 : 1;
-                            input.bias = mapping.invert ? 1 : 0;
+                            var height = ResolveInput(original, MaterialChannel.Height, out int heightUv);
+                            height.ApplyHeight(material, original, heightUv);
                         }
-                        input.Apply(item.materials[slot], original, Channel, Effect, mapping.uv);
                     }
                     Hidden.Add(source, source.forceRenderingOff);
                     source.forceRenderingOff = true;
@@ -250,6 +260,20 @@ namespace ASEShaderConverter.Editor
                 RestoreOriginal();
                 Debug.LogException(error);
             }
+        }
+
+        internal static MaterialChannelInputs.Input ResolveInput(Material original, MaterialChannel channel, out int uv)
+        {
+            var input = MaterialChannelInputs.Resolve(original, channel);
+            var mapping = GetMapping(original, channel);
+            uv = mapping.uv;
+            if (mapping.texture == null) return input;
+            input.texture = mapping.texture;
+            input.property = null;
+            input.component = mapping.component;
+            input.scale = mapping.invert ? -1 : 1;
+            input.bias = mapping.invert ? 1 : 0;
+            return input;
         }
 
         static void End(Camera camera)
@@ -287,7 +311,7 @@ namespace ASEShaderConverter.Editor
             Handles.BeginGUI();
             var area = new Rect(14, view.position.height - 54, Mathf.Min(350, view.position.width - 28), 24);
             string mode = CHToolLanguage.Pick(Effect ? "单通道受光" : "贴图通道", Effect ? "Isolated lighting" : "Texture channel");
-            string channel = MaterialChannelInputs.Names[(int)Channel];
+            string channel = Channel == MaterialChannel.Normal && !Effect ? NormalViewName : MaterialChannelInputs.Names[(int)Channel];
             GUI.Box(area, channel + "  /  " + mode + "  ·  " + CHSceneToolSettings.MaterialOriginalLabel, EditorStyles.helpBox);
             Handles.EndGUI();
         }

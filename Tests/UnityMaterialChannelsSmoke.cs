@@ -73,7 +73,13 @@ public static class UnityMaterialChannelsSmoke
 
     static void Tick()
     {
-        if (EditorApplication.timeSinceStartup - start < 2.0) return;
+        double elapsed = EditorApplication.timeSinceStartup - start;
+        if (elapsed < 2.0) return;
+        if (step == 0 && EditorWindow.focusedWindow != view && elapsed < 10.0)
+        {
+            view.Focus();
+            return;
+        }
         try
         {
             if (errors != null) throw new Exception(errors);
@@ -162,6 +168,30 @@ public static class UnityMaterialChannelsSmoke
                 Check(Error(lit, raw) > 2, value + " isolated lighting differs from texture colors");
                 Check(!source.forceRenderingOff && source.sharedMaterial == original, value + " source renderer restored after Scene rendering");
             }
+            var normal = Enum.Parse(Channel, "Normal");
+            var height = Enum.Parse(Channel, "Height");
+            var empty = Activator.CreateInstance(Mapping);
+            var assigned = Activator.CreateInstance(Mapping);
+            Mapping.GetField("texture").SetValue(assigned, texture);
+            if (State<bool>("Effect")) Call(Preview, "ToggleEffect");
+            Call(Preview, "Select", normal);
+            Call(Preview, "Update");
+            Call(Preview, "SetMapping", original, normal, empty);
+            Call(Preview, "SetMapping", original, height, empty);
+            Call(Preview, "SetRawNormals", false);
+            var meshOnly = Render(CameraType.SceneView, "Normal-mesh-only");
+            Call(Preview, "SetRawNormals", true);
+            var flat = Render(CameraType.SceneView, "Normal-unassigned-raw");
+            Check(Error(meshOnly, flat) > 5, "Combined preview retains geometric normals without any maps");
+            Call(Preview, "SetMapping", original, normal, assigned);
+            var rawNormal = Render(CameraType.SceneView, "Normal-raw-map");
+            Check(Error(rawNormal, flat) > 3, "Raw mode shows the assigned tangent-space map");
+            Call(Preview, "SetRawNormals", false);
+            var withNormal = Render(CameraType.SceneView, "Normal-and-mesh");
+            Check(Error(withNormal, meshOnly) > 3, "Normal map contributes without a Height map");
+            Call(Preview, "SetMapping", original, height, assigned);
+            var withHeight = Render(CameraType.SceneView, "Normal-height-and-mesh");
+            Check(Error(withHeight, withNormal) > 2, "Height changes the combined normal visualization");
             Check(Error(Render(CameraType.Game, null), normalBefore) < 1, "Game camera always renders original material");
             Press(KeyCode.M);
             Check(!State<bool>("Active"), "Scene M exits persistent channel mode");

@@ -1,0 +1,33 @@
+{
+  "version": "0.8.0",
+  "success": true,
+  "tarballSha256": "1a9a6a1df22663ba386208df678e002edbc76a232afd57548e471278e28513ab",
+  "tests": {
+    "Built-in": {
+      "unity": "2022.3.10f1",
+      "version": "0.8.0",
+      "pipeline": "Built-in",
+      "status": "Passed",
+      "failure": "",
+      "count": 42
+    },
+    "URP17": {
+      "unity": "6000.0.80f1",
+      "version": "0.8.0",
+      "pipeline": "UniversalRenderPipelineAsset",
+      "status": "Passed",
+      "failure": "",
+      "count": 42
+    },
+    "URP17LocalMaterial": {
+      "status": "Passed",
+      "material": "Jadeite_Toad_Polished",
+      "normalProperty": "_MicroNormal",
+      "heightAssigned": false,
+      "checks": 5
+    }
+  },
+  "baseline": "0.7.9",
+  "changedFiles": 9,
+  "unchangedFiles": 1240
+}

@@ -41,6 +41,17 @@ namespace ASEShaderConverter.Editor
                 EditorGUI.BeginChangeCheck();
                 var channel = (MaterialChannel)EditorGUILayout.Popup(T("查看通道", "Channel"), (int)MaterialChannelPreview.Channel, channels);
                 if (EditorGUI.EndChangeCheck()) MaterialChannelPreview.Select(channel);
+                if (channel == MaterialChannel.Normal && !MaterialChannelPreview.Effect)
+                {
+                    int view = EditorGUILayout.Popup(T("法线显示", "Normal view"), MaterialChannelPreview.RawNormals ? 1 : 0,
+                        new[] { T("法线 + 高度 + 网格", "Normal + Height + Mesh"), T("仅法线贴图", "Normal map only") });
+                    if ((view == 1) != MaterialChannelPreview.RawNormals)
+                    {
+                        MaterialChannelPreview.SetRawNormals(view == 1);
+                        MaterialChannelPreview.Select(channel);
+                    }
+                }
+
 
                 var materials = renderers.SelectMany(r => r.sharedMaterials).Where(m => m != null).Distinct().ToArray();
                 if (materials.Length == 0) return;
@@ -64,12 +75,21 @@ namespace ASEShaderConverter.Editor
                 {
                     mapping.uv = 0;
                     EditorGUILayout.LabelField(T("自动来源", "Automatic source"),
-                        input.property ?? T("材质数值或默认值", "Material value or default"));
+                        input.property ?? (channel == MaterialChannel.Normal
+                            ? T("未检测到法线贴图", "No normal texture detected")
+                            : T("材质数值或默认值", "Material value or default")));
                 }
                 if (EditorGUI.EndChangeCheck())
                 {
                     MaterialChannelPreview.SetMapping(selectedMaterial, channel, mapping);
                     MaterialChannelPreview.Select(channel);
+                }
+                if (channel == MaterialChannel.Normal && !MaterialChannelPreview.Effect && !MaterialChannelPreview.RawNormals)
+                {
+                    var height = MaterialChannelPreview.ResolveInput(selectedMaterial, MaterialChannel.Height, out _);
+                    if (height.texture == null)
+                        EditorGUILayout.LabelField(T("合成法线来源", "Combined normal inputs"),
+                            input.texture != null || mapping.texture != null ? T("法线贴图 + 网格", "Normal map + mesh") : T("网格法线", "Mesh normals"));
                 }
                 if (MaterialChannelPreview.Effect)
                     EditorGUILayout.HelpBox(T("使用固定预览光照。高度以表面凹凸显示，曲率以凸凹明暗显示。", "Uses fixed preview lighting. Height perturbs surface shading and curvature highlights convex and concave areas."), MessageType.None);

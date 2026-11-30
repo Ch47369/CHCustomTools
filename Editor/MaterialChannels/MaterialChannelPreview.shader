@@ -10,6 +10,11 @@ Shader "Hidden/CH/MaterialChannels"
         _Tint ("Color", Color) = (1,1,1,1)
         _HasMap ("Has Texture", Float) = 0
         _NormalEncoding ("Unity Normal Encoding", Float) = 0
+        _CompositeNormal ("Combined Normal Preview", Float) = 0
+        _HeightPreviewMap ("Height Map", 2D) = "white" {}
+        _HasHeightMap ("Has Height Map", Float) = 0
+        _HeightComponent ("Height Component", Vector) = (1,0,0,0)
+        _HeightSettings ("Height Scale, Bias, Strength and UV Set", Vector) = (1,0,0.05,0)
         _Strength ("Strength", Float) = 1
         _UvChannel ("UV Set", Float) = 0
         _Src ("Source Blend", Float) = 1
@@ -31,9 +36,11 @@ Shader "Hidden/CH/MaterialChannels"
             #pragma fragment Frag
             #include "UnityCG.cginc"
 
-            sampler2D _Map;
+            sampler2D _Map, _HeightPreviewMap;
             float4 _Map_ST, _Component, _Scalar, _Tint;
             float _Channel, _Effect, _HasMap, _NormalEncoding, _Strength, _UvChannel;
+            float _CompositeNormal, _HasHeightMap;
+            float4 _HeightPreviewMap_ST, _HeightComponent, _HeightSettings;
 
             struct Vertex
             {
@@ -51,6 +58,7 @@ Shader "Hidden/CH/MaterialChannels"
                 float3 normal : TEXCOORD1;
                 float4 tangent : TEXCOORD2;
                 float2 uv : TEXCOORD3;
+                float2 heightUV : TEXCOORD4;
             };
 
             Varyings Vert(Vertex v)
@@ -61,6 +69,7 @@ Shader "Hidden/CH/MaterialChannels"
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 o.tangent = float4(mul((float3x3)unity_ObjectToWorld, v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
                 o.uv = TRANSFORM_TEX(lerp(v.uv, v.uv1, _UvChannel), _Map);
+                o.heightUV = TRANSFORM_TEX(lerp(v.uv, v.uv1, _HeightSettings.w), _HeightPreviewMap);
                 return o;
             }
 
@@ -75,7 +84,7 @@ Shader "Hidden/CH/MaterialChannels"
             {
                 // Valid mesh tangents keep mirrored UV islands and imported tangent bases intact.
                 float3 tangent = i.tangent.xyz - normal * dot(normal, i.tangent.xyz);
-                if (dot(tangent, tangent) > 1e-5 && abs(i.tangent.w) > 0.5)
+                if (_UvChannel < .5 && dot(tangent, tangent) > 1e-5 && abs(i.tangent.w) > 0.5)
                 {
                     tangent = normalize(tangent);
                     return normalize(tangent * map.x + cross(normal, tangent) * i.tangent.w * map.y + normal * map.z);
@@ -87,6 +96,15 @@ Shader "Hidden/CH/MaterialChannels"
                 float3 b = cross(dy, normal) * ux.y + cross(normal, dx) * uy.y;
                 float scale = rsqrt(max(max(dot(t,t), dot(b,b)), 1e-8));
                 return normalize((t * map.x + b * map.y) * scale + normal * map.z);
+            }
+
+            float3 HeightNormal(float3 worldPosition, float3 meshNormal, float3 normal, float height, float strength)
+            {
+                float3 dx = ddx(worldPosition), dy = ddy(worldPosition);
+                float3 r1 = cross(dy, meshNormal), r2 = cross(meshNormal, dx);
+                float determinant = dot(dx, r1);
+                float3 gradient = (r1 * ddx(height) + r2 * ddy(height)) * (determinant < 0.0 ? -1.0 : 1.0);
+                return normalize(max(abs(determinant), 1e-8) * normal - gradient * strength);
             }
 
             float3 StudioLight(float3 n, float3 v, float3 l, float3 color, float3 baseColor, float roughness, float metallic)
@@ -119,7 +137,20 @@ Shader "Hidden/CH/MaterialChannels"
                     if (_Channel < .5) return float4(baseColor, 1);
                     if (_Channel < 1.5)
                     {
-                        float3 rgb = rawNormal * .5 + .5;
+                        float3 displayNormal = rawNormal;
+                        if (_CompositeNormal > .5)
+                        {
+                            float3 meshNormal = normalize(i.normal) * (face < 0.0 ? -1.0 : 1.0);
+                            float3 combined = MapNormal(i, meshNormal, NormalMap(texel));
+                            if (_HasHeightMap > .5)
+                            {
+                                float height = saturate(dot(tex2D(_HeightPreviewMap, i.heightUV), _HeightComponent) *
+                                    _HeightSettings.x + _HeightSettings.y);
+                                combined = HeightNormal(i.world, meshNormal, combined, height, _HeightSettings.z);
+                            }
+                            displayNormal = mul((float3x3)UNITY_MATRIX_V, combined);
+                        }
+                        float3 rgb = saturate(displayNormal * .5 + .5);
                         #ifndef UNITY_COLORSPACE_GAMMA
                         rgb = GammaToLinearSpace(rgb);
                         #endif
@@ -133,14 +164,7 @@ Shader "Hidden/CH/MaterialChannels"
 
                 float3 n = normalize(i.normal) * (face < 0.0 ? -1.0 : 1.0);
                 if (_Channel > .5 && _Channel < 1.5) n = MapNormal(i, n, NormalMap(texel));
-                if (_Channel > 5.5 && _Channel < 6.5)
-                {
-                    float3 dx = ddx(i.world), dy = ddy(i.world);
-                    float3 r1 = cross(dy, n), r2 = cross(n, dx);
-                    float det = dot(dx, r1);
-                    float3 gradient = (r1 * ddx(v) + r2 * ddy(v)) * (det < 0.0 ? -1.0 : 1.0);
-                    n = normalize(max(abs(det), 1e-8) * n - gradient * _Strength);
-                }
+                if (_Channel > 5.5 && _Channel < 6.5) n = HeightNormal(i.world, n, n, v, _Strength);
                 if (_Channel > .5) baseColor = float3(.62, .62, .62);
                 if (_Channel > 4.5 && _Channel < 5.5)
                     baseColor = lerp(baseColor * .5, baseColor * 1.25, v);

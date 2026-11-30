@@ -14,7 +14,7 @@ namespace ASEShaderConverter.Editor
         static readonly string[][] Properties =
         {
             new[] { "_BaseMap", "_BaseColorMap", "_BaseColorTexture", "_AlbedoMap", "_MainTex" },
-            new[] { "_BumpMap", "_NormalMap", "_NormalTexture", "_NormalTex" },
+            new[] { "_BumpMap", "_NormalMap", "_NormalTexture", "_NormalTex", "_MicroNormal" },
             new[] { "_RoughnessMap", "_RoughnessTex", "_RoughnessTexture" },
             new[] { "_MetallicMap", "_MetallicGlossMap", "_MetallicTex" },
             new[] { "_OcclusionMap", "_AOMap", "_AmbientOcclusionMap", "_OcclusionTex" },
@@ -30,6 +30,27 @@ namespace ASEShaderConverter.Editor
             public float scale, bias, strength;
             public Color tint;
 
+            Vector4 ComponentMask
+            {
+                get
+                {
+                    var mask = Vector4.zero;
+                    mask[(int)component] = 1;
+                    return mask;
+                }
+            }
+
+            public void ApplyHeight(Material preview, Material source, int uv)
+            {
+                preview.SetFloat("_HasHeightMap", texture != null ? 1 : 0);
+                if (texture == null) return;
+                preview.SetTexture("_HeightPreviewMap", texture);
+                preview.SetTextureScale("_HeightPreviewMap", property == null ? Vector2.one : source.GetTextureScale(property));
+                preview.SetTextureOffset("_HeightPreviewMap", property == null ? Vector2.zero : source.GetTextureOffset(property));
+                preview.SetVector("_HeightComponent", ComponentMask);
+                preview.SetVector("_HeightSettings", new Vector4(scale, bias, strength, uv));
+            }
+
             public void Apply(Material preview, Material source, MaterialChannel channel, bool effect, int uv)
             {
                 preview.SetFloat("_Channel", (float)channel);
@@ -39,9 +60,7 @@ namespace ASEShaderConverter.Editor
                 preview.SetTexture("_Map", texture);
                 preview.SetTextureScale("_Map", property == null ? Vector2.one : source.GetTextureScale(property));
                 preview.SetTextureOffset("_Map", property == null ? Vector2.zero : source.GetTextureOffset(property));
-                var mask = Vector4.zero;
-                mask[(int)component] = 1;
-                preview.SetVector("_Component", mask);
+                preview.SetVector("_Component", ComponentMask);
                 preview.SetVector("_Scalar", new Vector4(scale, bias, 0, 0));
                 preview.SetColor("_Tint", tint);
                 preview.SetFloat("_Strength", strength);
@@ -82,7 +101,9 @@ namespace ASEShaderConverter.Editor
                         if (source.HasColor(name)) { data.tint = source.GetColor(name); break; }
                     break;
                 case MaterialChannel.Normal:
-                    data.strength = Value(source, 1, "_BumpScale", "_NormalScale", "_NormalStrength");
+                    data.strength = data.property == "_MicroNormal"
+                        ? Value(source, 1, "_MicroStrength")
+                        : Value(source, 1, "_BumpScale", "_NormalScale", "_NormalStrength");
                     break;
                 case MaterialChannel.Roughness:
                     if (data.property != null) break;

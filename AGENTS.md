@@ -1,3 +1,5 @@
+0.8.0 接续：Material Channels 的 Normal 默认输出 Scene 相机空间合成法线，使用模型法线、已解析的法线贴图和可选 Height，保留仅贴图及单通道受光。支持玉蟾 _MicroNormal 及 _MicroStrength，Height 沿用自动和手动贴图映射。UnityMaterialChannelsSmoke 覆盖缺图和合成输入，用户资产仅用于独立夹具。固定0.7.9包白名单，不带 Backend/SidebarLine，原三管线与 URP17 围栏字节保持。
+
 0.7.9 接续：新增场景工具材质通道检查，C 循环通道、Shift+C 切换贴图及单通道受光、M 恢复，均可在常规设置重新绑定。Scene 临时预览静态和蒙皮网格，解析常见材质通道及 RGBA 自定义映射，无持久化材质替换。URP 17 围栏使用 V2 兼容前向 Pass，原三套 ASE 源保留。生成物的管线材质修复显式操作，保留 V2 贴图参数和网格，支持 Undo。固定 0.7.8 包白名单，原项目只读，不带 Backend/SidebarLine。UnityMaterialChannelsSmoke 验证真实 Scene 按键和相机像素，UnityPathFenceSmoke 验证 URP17 实际渲染和原生成材质修复。
 
 0.7.8 接续：围栏 UV0 默认高度归一化固定 0–1（独立于整体、逐点和尺寸倍率），横向保持按米，显式自定义高度 UV 可继续使用倍率/偏移；三预设图纹理纵向改 Repeat，材质主/附贴图 ST 显式单位值；原三管线 Custom2TexV2 ASE 图字节保护。Shift 拖点从已有圆点自由新增或直接拖世界/局部三轴约束新增，三轴随新点显示至释放，保留原有撤销/取消。UnityPathFenceSmoke 实际高度 UV 与三样式 1/4/8m 绘制、UnityPathInsertionSmoke 实际 Shift 轴拖动回归。固定0.7.7包白名单，Evidence/FenceUv078 和 Releases~，历史包与失败保存，不带 Backend/SidebarLine，不改用户项目，隔离 Unity 活跃不改共享 C#。
