@@ -297,6 +297,17 @@ namespace CH.CustomTools.Paths.Editor
                     new[] { "青蓝网格扫描", "琥珀警示条纹", "紫色能量带" },
                     new[] { "Cyan scan grid", "Amber warning stripes", "Violet energy bands" });
             fenceMaterial = (Material)EditorGUILayout.ObjectField(T("自定义围栏材质", "Custom fence material"), fenceMaterial, typeof(Material), false);
+            if (GUILayout.Button(T("修复已生成围栏的管线材质", "Repair generated fence materials")))
+            {
+                try
+                {
+                    int count = PathFenceMaterial.RepairGeneratedMaterials(path);
+                    message = count > 0
+                        ? T("已修复围栏材质，可撤销。", "Fence materials repaired. Undo is available.")
+                        : T("当前路径没有需要换用管线着色器的已生成围栏。", "No generated fence on this path needs a different pipeline shader.");
+                }
+                catch (Exception error) { message = error.Message; }
+            }
             using (new EditorGUI.DisabledScope(fenceMaterial == null))
                 mesh.fenceDoubleSided = EditorGUILayout.Toggle(T("为单面材质生成背面", "Add back faces for one-sided materials"),
                     fenceMaterial != null && mesh.fenceDoubleSided);

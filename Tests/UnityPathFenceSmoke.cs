@@ -387,11 +387,26 @@ public static class UnityPathFenceSmoke
         var outputRenderer = defaultOutput.GetComponent<MeshRenderer>();
         var material = outputRenderer.sharedMaterial;
         string expectedPipeline = GraphicsSettings.currentRenderPipeline == null ? "Built-in" :
-            GraphicsSettings.currentRenderPipeline.GetType().Name.Contains("HDRender") ? "HDRP" : "URP";
+            GraphicsSettings.currentRenderPipeline.GetType().Name.Contains("HDRender") ? "HDRP" :
+            Application.unityVersion.StartsWith("6000.", StringComparison.Ordinal) ? "URP17" : "URP";
         Check(material.shader.name == "CH/Paths/Custom2TexV2/" + expectedPipeline && EditorUtility.IsPersistent(material),
             "Default fence uses the matching native ASE Custom2TexV2 shader");
         for (int i = 0; i < material.passCount; i++) ShaderUtil.CompilePass(material, i, true);
         Check(!ShaderUtil.ShaderHasError(material.shader), "All material passes compile synchronously");
+        if (expectedPipeline == "URP17")
+        {
+            var originalShader = material.shader;
+            var oldColor = material.GetColor("_MainTexColor");
+            var oldTexture = material.GetTexture("_MainTex");
+            var currentMesh = defaultOutput.GetComponent<MeshFilter>().sharedMesh;
+            material.shader = Shader.Find("Hidden/InternalErrorShader");
+            var repair = typeof(PathSceneTool).Assembly.GetType("CH.CustomTools.Paths.Editor.PathFenceMaterial")
+                .GetMethod("RepairGeneratedMaterials", StaticMethods);
+            Check((int)repair.Invoke(null, new object[] { path }) == 1 && material.shader == originalShader &&
+                material.GetColor("_MainTexColor") == oldColor && material.GetTexture("_MainTex") == oldTexture &&
+                defaultOutput.GetComponent<MeshFilter>().sharedMesh == currentMesh,
+                "Repair rebinds an existing generated fence without rebuilding its mesh or editing its texture settings");
+        }
         Check(temporary.vertices.Zip(defaultOutput.GetComponent<MeshFilter>().sharedMesh.vertices, (a, b) => Vector3.Distance(a, defaultOutput.transform.TransformPoint(b))).All(d => d < .0001f),
             "The generated fence matches the preview geometry");
         Check(!PathSceneTool.PointEditing && !Tools.hidden && Tools.pivotMode == PivotMode.Center,

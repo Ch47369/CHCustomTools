@@ -20,7 +20,7 @@ namespace ASEShaderConverter.Editor
         [SerializeField] private RhythmCurvePanel audio = new RhythmCurvePanel();
         [SerializeField] private VfxResourceOrganizerPanel organizer = new VfxResourceOrganizerPanel();
         [SerializeField] private ParticleTrailPanel particleTrails = new ParticleTrailPanel();
-        private string ActiveCategory { get { return activePage == "settings" ? "settings" : activePage == "measurement" || activePage == "paths" ? "scene" : activePage == "audio" || activePage == "organizer" || activePage == "particleTrails" ? "vfx" : "shader"; } }
+        private string ActiveCategory { get { return activePage == "settings" ? "settings" : activePage == "measurement" || activePage == "paths" || activePage == "materialChannels" ? "scene" : activePage == "audio" || activePage == "organizer" || activePage == "particleTrails" ? "vfx" : "shader"; } }
         private void EnableVfxPanels()
         {
             if (audio == null) audio = new RhythmCurvePanel();
@@ -101,7 +101,7 @@ namespace ASEShaderConverter.Editor
         {
             return page == "conversion" || page == "agent" || page == "settings" ||
                 page == "audio" || page == "organizer" || page == "particleTrails" ||
-                page == "measurement" || page == "paths";
+                page == "measurement" || page == "paths" || page == "materialChannels";
         }
         private void NormalizeNavigation()
         {
@@ -135,6 +135,7 @@ namespace ASEShaderConverter.Editor
                     else if (activePage == "particleTrails") particleTrails.DrawPanel();
                     else if (activePage == "measurement") measurement.DrawPanel();
                     else if (activePage == "paths") paths.DrawPanel();
+                    else if (activePage == "materialChannels") MaterialChannelsPanel.Draw();
                     else DrawConversionPage();
                 }
                 GUILayout.Space(8);
@@ -150,6 +151,7 @@ namespace ASEShaderConverter.Editor
                 case "particleTrails": CHFeatureHeader.Draw("VFX", "PARTICLE TRAILS"); break;
                 case "measurement": CHFeatureHeader.Draw("SCENE", "MEASUREMENT"); break;
                 case "paths": CHFeatureHeader.Draw("PATH", "CREATION & MOTION"); break;
+                case "materialChannels": CHFeatureHeader.Draw("MATERIAL", "CHANNELS"); break;
                 case "settings": CHFeatureHeader.Draw("SETTINGS", settingsTab == 1 ? "PLUGIN UPDATES" : settingsTab == 2 ? "ABOUT" : "GENERAL"); break;
                 default: CHFeatureHeader.Draw("SHADER", "GRAPH CONVERSION"); break;
             }
@@ -157,7 +159,7 @@ namespace ASEShaderConverter.Editor
         private void DrawCategoryTabs()
         {
             if (ActiveCategory == "settings") return;
-            var pages = ActiveCategory == "shader" ? new[] { "conversion", "agent" } : ActiveCategory=="scene" ? new[]{"measurement","paths"} : new[] { "audio", "organizer", "particleTrails" };
+            var pages = ActiveCategory == "shader" ? new[] { "conversion", "agent" } : ActiveCategory=="scene" ? new[] { "measurement", "paths", "materialChannels" } : new[] { "audio", "organizer", "particleTrails" };
             var titles = System.Array.ConvertAll(pages, PageTitle);
             int selected = System.Array.IndexOf(pages, activePage);
             int next = GUILayout.Toolbar(selected, titles);
@@ -171,6 +173,7 @@ namespace ASEShaderConverter.Editor
             if (page == "scene") return CHToolLanguage.Pick("场景工具", "Scene tools");
             if (page == "measurement") return CHToolLanguage.Pick("距离 / 角度测量", "Distance / angle measurement");
             if (page == "paths") return CHToolLanguage.Pick("路径工具", "Path tools");
+            if (page == "materialChannels") return CHToolLanguage.Pick("材质通道检查", "Material channels");
             if (page == "audio") return CHToolLanguage.Pick("音频转动画曲线", "Audio to animation curves");
             if (page == "organizer") return CHToolLanguage.Pick("特效资源整理", "VFX resource organizer");
             if (page == "particleTrails") return CHToolLanguage.Pick("曲线转粒子拖尾", "Curve to particle trail");

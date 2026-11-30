@@ -15,6 +15,11 @@ namespace ASEShaderConverter.Editor
         static bool loaded;
         static KeyCode measureKey = KeyCode.D, pathKey = KeyCode.S;
         static EventModifiers measureMods = EventModifiers.Alt, pathMods = EventModifiers.Alt;
+        static readonly string[] MaterialActions = { "materialCycle", "materialEffect", "materialOriginal" };
+        static readonly KeyCode[] MaterialDefaults = { KeyCode.C, KeyCode.C, KeyCode.M };
+        static readonly EventModifiers[] MaterialDefaultModifiers = { 0, EventModifiers.Shift, 0 };
+        static readonly KeyCode[] materialKeys = new KeyCode[3];
+        static readonly EventModifiers[] materialMods = new EventModifiers[3];
         static string message;
         static CHSceneToolSettings()
         {
@@ -28,6 +33,11 @@ namespace ASEShaderConverter.Editor
             pathKey = (KeyCode)EditorPrefs.GetInt(Prefix + "path.key", (int)KeyCode.S);
             measureMods = (EventModifiers)EditorPrefs.GetInt(Prefix + "measurement.mods", (int)EventModifiers.Alt) & Mask;
             pathMods = (EventModifiers)EditorPrefs.GetInt(Prefix + "path.mods", (int)EventModifiers.Alt) & Mask;
+            for (int i = 0; i < MaterialActions.Length; i++)
+            {
+                materialKeys[i] = (KeyCode)EditorPrefs.GetInt(Prefix + MaterialActions[i] + ".key", (int)MaterialDefaults[i]);
+                materialMods[i] = (EventModifiers)EditorPrefs.GetInt(Prefix + MaterialActions[i] + ".mods", (int)MaterialDefaultModifiers[i]) & Mask;
+            }
         }
         static void OnSceneGUI(SceneView view)
         {
@@ -37,8 +47,17 @@ namespace ASEShaderConverter.Editor
             var mods = e.modifiers & Mask;
             bool measurement = e.keyCode == measureKey && mods == measureMods;
             bool path = e.keyCode == pathKey && mods == pathMods;
-            if (!measurement && !path) return;
+            int materialAction = FindMaterialBinding(e.keyCode, mods);
+            if (!measurement && !path && materialAction < 0) return;
             if (held == e.keyCode) { e.Use(); return; }
+            if (materialAction >= 0)
+            {
+                if (GUIUtility.hotControl != 0) return;
+                bool handled = materialAction == 0 ? MaterialChannelPreview.Cycle() :
+                    materialAction == 1 ? MaterialChannelPreview.ToggleEffect() : MaterialChannelPreview.RestoreOriginal();
+                if (handled) { held = e.keyCode; e.Use(); }
+                return;
+            }
             held = e.keyCode;
             if (measurement)
             {
@@ -57,8 +76,8 @@ namespace ASEShaderConverter.Editor
             Load(); modifiers &= Mask;
             if (key < KeyCode.A || key > KeyCode.Z || modifiers == 0)
             { message = CHToolLanguage.Pick("请选择 A–Z 和至少一个修饰键。", "Choose A–Z and at least one modifier."); return false; }
-            if (key == (measurement ? pathKey : measureKey) && modifiers == (measurement ? pathMods : measureMods))
-            { message = CHToolLanguage.Pick("两个场景工具不能使用相同快捷键。", "The two Scene tools cannot use the same shortcut."); return false; }
+            if ((key == (measurement ? pathKey : measureKey) && modifiers == (measurement ? pathMods : measureMods)) || FindMaterialBinding(key, modifiers) >= 0)
+            { message = CHToolLanguage.Pick("场景工具不能使用相同快捷键。", "Scene tools cannot use the same shortcut."); return false; }
             if (measurement) { measureKey = key; measureMods = modifiers; } else { pathKey = key; pathMods = modifiers; }
             string name = measurement ? "measurement" : "path";
             EditorPrefs.SetInt(Prefix + name + ".key", (int)key); EditorPrefs.SetInt(Prefix + name + ".mods", (int)modifiers);
@@ -66,7 +85,8 @@ namespace ASEShaderConverter.Editor
         }
         internal static void Reset()
         {
-            foreach (var name in new[] { "measurement", "path" }) foreach (var suffix in new[] { ".key", ".mods" }) EditorPrefs.DeleteKey(Prefix + name + suffix);
+            foreach (var name in new[] { "measurement", "path" }) DeleteBinding(name);
+            foreach (var name in MaterialActions) DeleteBinding(name);
             loaded = false; Load(); held = KeyCode.None; message = null;
         }
         internal static void Draw()
@@ -75,23 +95,94 @@ namespace ASEShaderConverter.Editor
             EditorGUILayout.LabelField(CHToolLanguage.Pick("场景工具快捷键", "Scene tool shortcuts"), EditorStyles.boldLabel);
             DrawBinding(true, CHToolLanguage.Pick("距离 / 角度测量", "Distance / angle measurement"), measureKey, measureMods);
             DrawBinding(false, CHToolLanguage.Pick("路径绘制", "Path drawing"), pathKey, pathMods);
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField(CHToolLanguage.Pick("材质通道快捷键", "Material channel shortcuts"), EditorStyles.boldLabel);
+            DrawMaterialBinding(0, CHToolLanguage.Pick("切换通道", "Cycle channels"));
+            DrawMaterialBinding(1, CHToolLanguage.Pick("切换贴图 / 受光", "Toggle texture / lighting"));
+            DrawMaterialBinding(2, CHToolLanguage.Pick("恢复正常材质", "Restore materials"));
             if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Warning);
-            EditorGUILayout.HelpBox(CHToolLanguage.Pick("仅在 Scene 视图获得焦点且未输入文字时生效。快捷键切换启用状态；启用一个工具会停用另一个。设置保存在本机，可与 Unity 快捷键冲突时自行更改。", "Shortcuts work only in a focused Scene view outside text input. They toggle the tool; enabling one disables the other. Bindings are saved on this computer. Change them here if they conflict with Unity shortcuts."), MessageType.None);
-            if (GUILayout.Button(CHToolLanguage.Pick("恢复默认快捷键（Alt+D / Alt+S）", "Reset shortcuts (Alt+D / Alt+S)"))) Reset();
+            EditorGUILayout.HelpBox(CHToolLanguage.Pick("快捷键在 Scene 视图获得焦点且未输入文字时生效，设置保存在本机。", "Shortcuts work in a focused Scene view outside text input. Bindings are saved on this computer."), MessageType.None);
+            if (GUILayout.Button(CHToolLanguage.Pick("恢复默认快捷键", "Reset shortcuts"))) Reset();
         }
+        static int FindMaterialBinding(KeyCode key, EventModifiers modifiers)
+        {
+            for (int i = 0; i < MaterialActions.Length; i++)
+                if (materialKeys[i] == key && materialMods[i] == modifiers) return i;
+            return -1;
+        }
+
+        internal static bool SetMaterialBinding(int action, KeyCode key, EventModifiers modifiers)
+        {
+            Load();
+            modifiers &= Mask;
+            if (key < KeyCode.A || key > KeyCode.Z || action < 0 || action >= MaterialActions.Length) return false;
+            int conflict = FindMaterialBinding(key, modifiers);
+            if ((key == measureKey && modifiers == measureMods) || (key == pathKey && modifiers == pathMods) ||
+                (conflict >= 0 && conflict != action))
+            {
+                message = CHToolLanguage.Pick("这个快捷键已被场景工具使用。", "This shortcut is already assigned to a Scene tool.");
+                return false;
+            }
+            materialKeys[action] = key;
+            materialMods[action] = modifiers;
+            EditorPrefs.SetInt(Prefix + MaterialActions[action] + ".key", (int)key);
+            EditorPrefs.SetInt(Prefix + MaterialActions[action] + ".mods", (int)modifiers);
+            held = KeyCode.None;
+            message = null;
+            return true;
+        }
+
+        static void DeleteBinding(string name)
+        {
+            EditorPrefs.DeleteKey(Prefix + name + ".key");
+            EditorPrefs.DeleteKey(Prefix + name + ".mods");
+        }
+
+        static string BindingLabel(int index)
+        {
+            Load();
+            var mods = materialMods[index];
+            return ((mods & EventModifiers.Alt) != 0 ? "Alt+" : "") +
+                ((mods & EventModifiers.Control) != 0 ? "Ctrl+" : "") +
+                ((mods & EventModifiers.Shift) != 0 ? "Shift+" : "") +
+                ((mods & EventModifiers.Command) != 0 ? "Cmd+" : "") + materialKeys[index];
+        }
+
+        internal static string MaterialOriginalLabel => BindingLabel(2) + " " + CHToolLanguage.Pick("恢复", "restore");
+
+        internal static string MaterialShortcutSummary => BindingLabel(0) + " " +
+            CHToolLanguage.Pick("切换通道", "cycle channels") + "  ·  " + BindingLabel(1) + " " +
+            CHToolLanguage.Pick("贴图 / 受光", "texture / lighting") + "  ·  " + MaterialOriginalLabel;
+
         static void DrawBinding(bool measurement, string label, KeyCode key, EventModifiers mods)
+        {
+            if (DrawBindingFields(label, ref key, ref mods)) SetBinding(measurement, key, mods);
+        }
+
+        static void DrawMaterialBinding(int index, string label)
+        {
+            var key = materialKeys[index];
+            var mods = materialMods[index];
+            if (DrawBindingFields(label, ref key, ref mods)) SetMaterialBinding(index, key, mods);
+        }
+
+        static readonly string[] Letters = Array.ConvertAll("ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray(), letter => letter.ToString());
+
+        static bool DrawBindingFields(string label, ref KeyCode key, ref EventModifiers modifiers)
         {
             EditorGUILayout.LabelField(label);
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUI.BeginChangeCheck();
-                bool alt = GUILayout.Toggle((mods & EventModifiers.Alt) != 0, "Alt", "Button");
-                bool ctrl = GUILayout.Toggle((mods & EventModifiers.Control) != 0, "Ctrl", "Button");
-                bool shift = GUILayout.Toggle((mods & EventModifiers.Shift) != 0, "Shift", "Button");
-                bool cmd = GUILayout.Toggle((mods & EventModifiers.Command) != 0, "Cmd", "Button");
-                var letters = new string[26]; for (int i = 0; i < 26; i++) letters[i] = ((char)('A' + i)).ToString();
-                int next = EditorGUILayout.Popup(Mathf.Clamp((int)key - (int)KeyCode.A, 0, 25), letters, GUILayout.Width(70));
-                if (EditorGUI.EndChangeCheck()) SetBinding(measurement, (KeyCode)((int)KeyCode.A + next), (alt ? EventModifiers.Alt : 0) | (ctrl ? EventModifiers.Control : 0) | (shift ? EventModifiers.Shift : 0) | (cmd ? EventModifiers.Command : 0));
+                bool alt = GUILayout.Toggle((modifiers & EventModifiers.Alt) != 0, "Alt", "Button");
+                bool ctrl = GUILayout.Toggle((modifiers & EventModifiers.Control) != 0, "Ctrl", "Button");
+                bool shift = GUILayout.Toggle((modifiers & EventModifiers.Shift) != 0, "Shift", "Button");
+                bool cmd = GUILayout.Toggle((modifiers & EventModifiers.Command) != 0, "Cmd", "Button");
+                int next = EditorGUILayout.Popup(Mathf.Clamp((int)key - (int)KeyCode.A, 0, 25), Letters, GUILayout.Width(70));
+                key = (KeyCode)((int)KeyCode.A + next);
+                modifiers = (alt ? EventModifiers.Alt : 0) | (ctrl ? EventModifiers.Control : 0) |
+                    (shift ? EventModifiers.Shift : 0) | (cmd ? EventModifiers.Command : 0);
+                return EditorGUI.EndChangeCheck();
             }
         }
     }

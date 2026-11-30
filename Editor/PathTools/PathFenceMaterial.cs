@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using UnityEditor;
-using UnityEditor.PackageManager;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -14,7 +13,12 @@ namespace CH.CustomTools.Paths.Editor
             var asset = GraphicsSettings.currentRenderPipeline;
             if (asset == null) return "Built-in";
             var type = asset.GetType().Name;
-            if (type.Contains("UniversalRenderPipeline")) return "URP";
+            if (type.Contains("UniversalRenderPipeline"))
+            {
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(asset.GetType().Assembly);
+                var version = package?.version?.Split('.')[0];
+                return int.TryParse(version, out int major) && major >= 17 ? "URP17" : "URP";
+            }
             if (type.Contains("HDRenderPipeline")) return "HDRP";
             throw new InvalidOperationException("Choose a material for this render pipeline. / 请指定当前渲染管线的材质。");
         }
@@ -22,21 +26,7 @@ namespace CH.CustomTools.Paths.Editor
         internal static Material Create(PathFenceStyle style = PathFenceStyle.CyanGrid)
         {
             string pipeline = Pipeline();
-            string shaderName = "CH/Paths/Custom2TexV2/" + pipeline;
-            var shader = Shader.Find(shaderName);
-            if (shader == null)
-            {
-                var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PathFenceMaterial).Assembly);
-                string source = Path.Combine(package.resolvedPath, "Samples~", "ElectronicFenceShaders", pipeline, "Custom2TexV2.shader");
-                const string folder = "Assets/CHCustomTools/PathShaders";
-                string output = folder + "/Custom2TexV2-" + pipeline + ".shader";
-                Directory.CreateDirectory(folder);
-                if (!File.Exists(output)) File.Copy(source, output);
-                AssetDatabase.ImportAsset(output, ImportAssetOptions.ForceSynchronousImport);
-                shader = AssetDatabase.LoadAssetAtPath<Shader>(output);
-            }
-            if (shader == null || shader.name != shaderName || ShaderUtil.ShaderHasError(shader))
-                throw new InvalidOperationException("Custom2TexV2 could not compile for " + pipeline + ". / 围栏着色器编译失败，请检查项目管线版本。");
+            var shader = ResolveShader(pipeline);
             var material = new Material(shader) { name = "CH Electronic Fence · Custom2TexV2" };
             string texture;
             Color tint;
@@ -76,6 +66,12 @@ namespace CH.CustomTools.Paths.Editor
                 material.SetFloat("_TexBlendMode", 2);
             }
             Set(material, "_RA", 1);
+            ApplyPipelineMaterialState(material, pipeline);
+            return material;
+        }
+
+        static void ApplyPipelineMaterialState(Material material, string pipeline)
+        {
             Set(material, "_Src", (int)BlendMode.SrcAlpha);
             Set(material, "_Dst", (int)BlendMode.OneMinusSrcAlpha);
             Set(material, "_ZWriteMode", 0);
@@ -96,7 +92,74 @@ namespace CH.CustomTools.Paths.Editor
                 material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 material.EnableKeyword("_DOUBLESIDED_ON");
             }
-            return material;
+        }
+
+        static Shader ResolveShader(string pipeline)
+        {
+            string shaderName = "CH/Paths/Custom2TexV2/" + pipeline;
+            const string folder = "Assets/CHCustomTools/PathShaders";
+            string output = folder + "/Custom2TexV2-" + pipeline + ".shader";
+            // Prefer the file the tool installed. Another asset can have the same ShaderLab name.
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(output);
+            if (shader == null && !File.Exists(output))
+            {
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PathFenceMaterial).Assembly);
+                string source = Path.Combine(package.resolvedPath, "Samples~", "ElectronicFenceShaders", pipeline, "Custom2TexV2.shader");
+                Directory.CreateDirectory(folder);
+                File.Copy(source, output);
+            }
+            if (!UsableShader(shader, shaderName))
+            {
+                AssetDatabase.ImportAsset(output, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                shader = AssetDatabase.LoadAssetAtPath<Shader>(output);
+            }
+            if (!UsableShader(shader, shaderName))
+                throw new InvalidOperationException("Custom2TexV2 is unavailable for " + pipeline +
+                    ". Inspect " + output + " in the Unity Console. / 当前管线无法使用围栏着色器，请检查控制台中的对应文件。");
+            return shader;
+        }
+
+        static bool UsableShader(Shader shader, string expectedName)
+        {
+            return shader != null && shader.name == expectedName && shader.isSupported &&
+                shader.passCount > 0 && !ShaderUtil.ShaderHasError(shader);
+        }
+
+        internal static bool IsGeneratedMaterial(Material material)
+        {
+            if (material == null || !AssetDatabase.IsSubAsset(material) ||
+                !material.name.StartsWith("CH Electronic Fence", StringComparison.Ordinal)) return false;
+            var owner = AssetDatabase.LoadMainAssetAtPath(AssetDatabase.GetAssetPath(material));
+            return owner is Mesh && owner.name.StartsWith("CHPath_ElectronicFence", StringComparison.Ordinal);
+        }
+
+        internal static int RepairGeneratedMaterials(BezierPath path)
+        {
+            var scene = path.gameObject.scene;
+            var materials = new System.Collections.Generic.HashSet<Material>();
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var output in root.GetComponentsInChildren<PathGeneratedOutput>(true))
+                {
+                    if (output.owner != path || PathAuthoring.OutputKind(output) != "Fence") continue;
+                    foreach (var renderer in output.GetComponentsInChildren<MeshRenderer>(true))
+                        foreach (var material in renderer.sharedMaterials)
+                            if (IsGeneratedMaterial(material)) materials.Add(material);
+                }
+            if (materials.Count == 0) return 0;
+            var pipeline = Pipeline();
+            var shader = ResolveShader(pipeline);
+            int repaired = 0;
+            foreach (var material in materials)
+            {
+                if (material.shader == shader) continue;
+                Undo.RecordObject(material, "Repair generated fence material");
+                material.shader = shader;
+                ApplyPipelineMaterialState(material, pipeline);
+                EditorUtility.SetDirty(material);
+                repaired++;
+            }
+            if (repaired > 0) AssetDatabase.SaveAssets();
+            return repaired;
         }
 
         static void Set(Material material, string property, float value)

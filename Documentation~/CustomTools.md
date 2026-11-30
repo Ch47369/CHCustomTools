@@ -6,7 +6,7 @@
 
 0.6.0 新增 **场景工具 → 路径工具**：编辑曲线、沿线放置模型、生成带UV的面片/标线/圆管/栏杆、预览和运行路径运动，详见 [路径工具](PathTools.md)。所有功能仍在统一窗口内。
 
-# CH自定义工具集 0.7.8
+# CH自定义工具集 0.7.9
 
 作者：CH。统一入口 **Tools → CH自定义工具集**。左侧为 Shader、VFX、场景工具、设置，右侧的功能标签直接切换当前面板，不再打开新的功能窗口。原 Shader 包升级后就是完整工具集；包 ID 保持 `com.aseshader.handwritten-converter`。
 
@@ -39,6 +39,12 @@
 
 子特效时序支持相对 Animator 根物体的多轨显示、隐藏和定时显示，单独导出或追加到当前动画。重叠或同一时刻矛盾的区间会阻止导出。导出为 Unity 原生动画曲线，不依赖运行时插件。
 
+## 材质通道检查
+
+在层级选择模型，再将焦点移到 Scene。C 循环 Base Color、Normal、Roughness、Metallic、AO、Curvature、Height 和 Opacity。Shift+C 在贴图通道与单通道受光之间切换，M 恢复原材质。三个按键可在 **设置 → 常规 → 材质通道快捷键** 修改。
+
+**场景工具 → 材质通道检查** 可直接选通道，为自定义材质指定贴图、采样分量及 UV 集。自动识别常见 Built-in、URP、HDRP 材质属性，包括 Smoothness 反算及 HDRP Mask Map。受光模式使用固定预览光照。Height 表现为表面凹凸，Curvature 显示凸凹信息。选择不同模型时沿用当前通道，贴图覆盖在本次编辑会话中有效。
+
 ## 场景测量
 
 在场景工具中启用 Scene 测量，左键放点，右键或 Enter 完成，回到起点闭合面积。支持顶点 / 线段拖动、当前场景 Undo、标题与颜色修改。按 1 世界单位 = 1 m 显示；角度为较小夹角，面积只接受共面无自交边界。记录位于本机 EditorPrefs，不写场景。详见 [场景测量](SceneMeasurement.md)。
@@ -53,7 +59,7 @@
 
 ## 安装、更新与语言
 
-首次安装可下载 [Unity Tarball 0.7.8](https://github.com/Ch47369/CHCustomTools/releases/download/v0.7.8/com.aseshader.handwritten-converter-0.7.8.tgz)，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。
+首次安装可下载 [Unity Tarball 0.7.9](https://github.com/Ch47369/CHCustomTools/releases/download/v0.7.9/com.aseshader.handwritten-converter-0.7.9.tgz)，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。
 
 在 Package Manager → Add package from git URL 输入：
 
@@ -61,7 +67,7 @@
 https://github.com/Ch47369/CHCustomTools.git
 ```
 
-固定本次版本可使用 `https://github.com/Ch47369/CHCustomTools.git#v0.7.8`。仓库现为公开，安装和更新无需 GitHub 登录。首次用 Git URL 安装需要 Unity 能找到 Git；遇到连接重置或传输中断时，可以使用上方的 Tarball。
+固定本次版本可使用 `https://github.com/Ch47369/CHCustomTools.git#v0.7.9`。仓库现为公开，安装和更新无需 GitHub 登录。首次用 Git URL 安装需要 Unity 能找到 Git；遇到连接重置或传输中断时，可以使用上方的 Tarball。
 
 更新在设置 → 插件更新中进行；HTTPS 安装从 GitHub Release 查询正式版本，只有严格高于当前版本才提供版本更新操作。下载通过 GitHub API 进行，验证发布资源的大小和 SHA-256，再交给 Unity 安装。安装包保存在当前项目 `Packages/CHCustomToolsCache~`，项目的包引用随之改为该文件；后续仍从 GitHub 检查和下载更新，不读取开发者本地仓库。请把此缓存目录连同 manifest 一起保留，便于项目在其他机器恢复。SSH 安装保留原 Git 传输方式。0.7.7 在 UPM 相对路径安装失败后尝试绝对文件路径，并显示包解析错误类型。
 
