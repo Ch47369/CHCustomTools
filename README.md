@@ -1,3 +1,5 @@
+**0.8.4** · 设置 → 关于使用 Gitee Git 安装地址。Unity 可以识别从 Gitee 安装的包，插件内通过 GitHub Release 检查更新。
+
 **0.8.3** · 自定义 Shader 贴图通道自动识别、ORM/RMA 等打包通道解析、按 Shader 保存属性映射，Scene 底部居中短暂显示通道切换提示。
 
 **0.8.2** · 性能分析成为工具集独立一级菜单，菜单文字随统一语言设置切换。
@@ -109,7 +111,7 @@
 ## 安装和使用
 
 1. ASE 输出/库需安装正版 ASE 和目标管线模板。ShaderGraph 输出需 Unity 2022.3、Shader Graph 14.0.8；URP/HDRP 需对应包 14.0.8。项目需启用所选目标管线，无需安装 ASE。
-2. 首次安装可下载 [Unity Tarball 0.8.2](https://github.com/Ch47369/CHCustomTools/releases/download/v0.8.2/com.aseshader.handwritten-converter-0.8.2.tgz)，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。 网络稳定时也可在 **Add package from git URL** 输入 `https://github.com/Ch47369/CHCustomTools.git#v0.8.2`。安装后在 **设置 → 插件更新** 从 GitHub Release 下载更新。
+2. 首次安装时，在 Package Manager 的「+」菜单选择 **Add package from git URL**，输入 `https://gitee.com/Artagit/CHCustomTools.git#v0.8.4`。也可以下载 Unity Tarball 后使用 **Add package from tarball**。插件内的 **设置 → 插件更新** 通过 GitHub Release 检查和下载更新。 [Gitee 发行版](https://gitee.com/Artagit/CHCustomTools/releases)
 3. 打开 `Tools/CH自定义工具集` → Shader → 图转换，把 Project 窗口中的 Shader 拖到“输入 Shader”栏，或把系统文件夹中的单个 `.shader` 拖到拖放区域。也可浏览、粘贴路径或使用选中 Shader；切换输入会建议一个不会覆盖原文件的 `Assets/*_ASE.shader` 输出路径。
 4. 选择输出格式 ASE 或 ShaderGraph 及目标管线；后者需明确勾选标准宿主适配。点击“分析”，通过后点击“生成并验证”，获取新的 `.shader` 或 `.shadergraph`。若显示“需要适配”，列出的项目仍阻止生成；复制/导出报告供 Agent 逐项适配。已有输出不会覆盖。拖入目录仅作目录选择，不进行扫描或批量转换。
 5. 在 ASE 中打开输出，并在目标场景比较原、新材质的颜色、Alpha、深度和渲染状态。报告中的 `visualComparisonPassed` 默认是 false。

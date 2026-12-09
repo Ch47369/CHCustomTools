@@ -14,6 +14,7 @@ namespace ASEShaderConverter
     public static class ShaderPackageUpdatePolicy
     {
         public const string PackageName = "com.aseshader.handwritten-converter";
+        public const string GiteeRepository = "https://gitee.com/Artagit/CHCustomTools.git";
         public const string Repository = "https://github.com/Ch47369/CHCustomTools.git";
         public const string SshRepository = "ssh://git@github.com/Ch47369/CHCustomTools.git";
         public const string ReleasesUrl = "https://github.com/Ch47369/CHCustomTools/releases";
@@ -46,7 +47,7 @@ namespace ASEShaderConverter
         }
         public const string LegacyRepository = "https://github.com/Ch47369/ShaderConverter.git";
         public const string LegacySshRepository = "ssh://git@github.com/Ch47369/ShaderConverter.git";
-        public static bool IsHttpsRepository(string url) { return url == Repository || url == LegacyRepository; }
+        public static bool IsHttpsRepository(string url) { return url == Repository || url == LegacyRepository || url == GiteeRepository; }
         public static bool IsRepository(string url) { return IsHttpsRepository(url) || url == SshRepository || url == LegacySshRepository; }
         public static bool CanInstall(string installed, ShaderPackageRelease target, bool migrateLocal)
         {

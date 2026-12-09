@@ -244,8 +244,8 @@ namespace ASEShaderConverter.Editor
                     EditorGUILayout.LabelField(ShaderPackageUpdater.SourceLabel, EditorStyles.wordWrappedLabel);
                     EditorGUILayout.Space();
                     EditorGUILayout.LabelField(CHToolLanguage.Pick("Git 安装地址", "Git install URL"), EditorStyles.boldLabel);
-                    EditorGUILayout.SelectableLabel(ShaderPackageUpdatePolicy.Repository, EditorStyles.textField, GUILayout.Height(22));
-                    if (GUILayout.Button(CHToolLanguage.Pick("复制 Git 地址", "Copy Git URL"))) EditorGUIUtility.systemCopyBuffer = ShaderPackageUpdatePolicy.Repository;
+                    EditorGUILayout.SelectableLabel(ShaderPackageUpdatePolicy.GiteeRepository, EditorStyles.textField, GUILayout.Height(22));
+                    if (GUILayout.Button(CHToolLanguage.Pick("复制 Git 地址", "Copy Git URL"))) EditorGUIUtility.systemCopyBuffer = ShaderPackageUpdatePolicy.GiteeRepository;
                 }
             }
         }

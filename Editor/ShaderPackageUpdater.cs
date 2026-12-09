@@ -54,7 +54,17 @@ namespace ASEShaderConverter.Editor
             {
                 var p = Installed;
                 if (p == null) return CHToolLanguage.Pick("未找到已安装的 CH自定义工具集", "Installed CH Custom Tools package was not found");
-                string source = IsGitHubRelease(p) ? "GitHub Release" : p.source == PackageSource.Git ? "GitHub" : p.source == PackageSource.LocalTarball ? CHToolLanguage.Text("本地 Tarball") : p.source == PackageSource.Local ? CHToolLanguage.Text("本地目录") : p.source == PackageSource.Embedded ? CHToolLanguage.Text("嵌入式目录") : p.source.ToString();
+                string source;
+                if (IsGitHubRelease(p)) source = "GitHub Release";
+                else if (p.source == PackageSource.Git)
+                {
+                    var repository = ShaderPackageUpdatePolicy.InstalledRepository(p.packageId);
+                    source = repository == ShaderPackageUpdatePolicy.GiteeRepository ? "Gitee" : repository != null ? "GitHub" : "Git";
+                }
+                else if (p.source == PackageSource.LocalTarball) source = CHToolLanguage.Text("本地 Tarball");
+                else if (p.source == PackageSource.Local) source = CHToolLanguage.Text("本地目录");
+                else if (p.source == PackageSource.Embedded) source = CHToolLanguage.Text("嵌入式目录");
+                else source = p.source.ToString();
                 return CHToolLanguage.Text("当前版本 ") + p.version + " · " + source;
             }
         }

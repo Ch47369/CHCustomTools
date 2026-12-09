@@ -71,19 +71,19 @@ Shift+D 开启场景热度，M 恢复。透明叠加以实际几何覆盖按颜�
 
 ## 安装、更新与语言
 
-首次安装可下载 [Unity Tarball 0.8.2](https://github.com/Ch47369/CHCustomTools/releases/download/v0.8.2/com.aseshader.handwritten-converter-0.8.2.tgz)，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。
+首次安装也可从发行版下载 Unity Tarball，在 Package Manager 的「+」菜单选择 **Add package from tarball**，选中下载的 `.tgz`。此方式无需 Git。 [Gitee 发行版](https://gitee.com/Artagit/CHCustomTools/releases)
 
 在 Package Manager → Add package from git URL 输入：
 
 ```
-https://github.com/Ch47369/CHCustomTools.git
+https://gitee.com/Artagit/CHCustomTools.git
 ```
 
-固定本次版本可使用 `https://github.com/Ch47369/CHCustomTools.git#v0.8.2`。仓库现为公开，安装和更新无需 GitHub 登录。首次用 Git URL 安装需要 Unity 能找到 Git；遇到连接重置或传输中断时，可以使用上方的 Tarball。
+固定本次版本可使用 `https://gitee.com/Artagit/CHCustomTools.git#v0.8.4`。Gitee 仓库公开，首次使用 Git URL 安装需要 Unity 能找到 Git。如果 Git 传输中断，可以使用 Tarball 安装。
 
 更新在设置 → 插件更新中进行；HTTPS 安装从 GitHub Release 查询正式版本，只有严格高于当前版本才提供版本更新操作。下载通过 GitHub API 进行，验证发布资源的大小和 SHA-256，再交给 Unity 安装。安装包保存在当前项目 `Packages/CHCustomToolsCache~`，项目的包引用随之改为该文件；后续仍从 GitHub 检查和下载更新，不读取开发者本地仓库。请把此缓存目录连同 manifest 一起保留，便于项目在其他机器恢复。SSH 安装保留原 Git 传输方式。0.7.7 在 UPM 相对路径安装失败后尝试绝对文件路径，并显示包解析错误类型。
 
-首次仍可用 Git URL 安装；更新后 Package Manager 的底层来源可能显示 Local tarball，工具窗口会显示 GitHub Release。包文件来自公开的 GitHub 正式发布资源。旧地址 `Ch47369/ShaderConverter` 继续兼容，新安装使用 `Ch47369/CHCustomTools`。
+Gitee 和已有的 GitHub 安装地址均可识别。通过插件更新后，Package Manager 的底层来源可能显示 Local tarball，工具窗口会显示 GitHub Release。
 
 公开更新不调用 Git 凭据管理器，不读取本地 Git 仓库，也不要求登录。HTTPS 更新通过 GitHub API 查询并下载，使用并行分段请求、范围检查、大小和完整文件 SHA-256 校验；只有校验通过才交给 Unity 安装。旧版若因 Git 克隆超时而无法更新，请先手动安装一次 0.4.9 Tarball，以启用新更新器。
 

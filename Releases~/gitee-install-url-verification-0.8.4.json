@@ -1,0 +1,28 @@
+{
+  "version": "0.8.4",
+  "tarballSha256": "7ef8614dc12905d049d5a1c93a12616cbe282f13c1b57bb91807d6aa1f218b87",
+  "giteeInstallUrl": "https://gitee.com/Artagit/CHCustomTools.git",
+  "updateSource": "GitHub Release",
+  "changedFiles": [
+    "Documentation~/CustomTools.md",
+    "Editor/ShaderConverterNavigation.cs",
+    "Editor/ShaderPackageUpdater.cs",
+    "README.md",
+    "Runtime/ShaderPackageUpdatePolicy.cs",
+    "Tests/PackageUpdateChecks.cs",
+    "package.json"
+  ],
+  "tests": [
+    {
+      "unity": "2022.3.10f1",
+      "status": "Passed",
+      "checks": 104
+    },
+    {
+      "unity": "6000.0.80f1",
+      "status": "Passed",
+      "checks": 104
+    }
+  ],
+  "coreChecks": 631
+}
